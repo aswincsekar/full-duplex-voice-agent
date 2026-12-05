@@ -2,6 +2,8 @@
 
 A **3.3 GB RAM**, local, **bare-speaker full-duplex voice agent** for Apple Silicon Macs — capable of natural mid-sentence interruption (`~60–90 ms` barge-in), backchannel tolerance (`"uh-huh"` / `"okay"`), **non-blocking parallel tool execution**, and dynamic BM25 tool discovery across 16+ live tools — **with zero cloud LLM/ASR/TTS API keys required**.
 
+> **System vs. Model Framing:** The production pipeline (`live_hybrid_duplex.py`) is a **modular full-duplex voice *system*** orchestrating three specialized local models (`whisper-small.en` + `Qwen3-4B` + `Kokoro-82M`) over Apple hardware `VoiceProcessingIO` for reliable proper-noun accuracy and strict tool calling. For single-model end-to-end duplex exploration, this repo also includes two **native full-duplex *model* prototypes**: a Moshi-style dual-stream Mimi codec transformer (`model/looped_duplex.py`) and a zero-ASR `L=4` dual-stream audio-to-LLM projector (`model/l4_audio_projector.py`).
+
 Also includes reproducible research code and honest benchmarks for:
 - **Path B (Zero-ASR Audio-to-LLM):** Mid-layer (`L=4`) Ridge-initialized dual-stream audio projection directly into frozen 4-bit `Qwen3-4B`.
 - **Step 3 (Zero-Finetuning Test-Time Compute):** Middle-layer transformer looping on 4-bit MLX `Qwen3-4B`.
