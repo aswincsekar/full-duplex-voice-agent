@@ -1,0 +1,69 @@
+{
+  "snrs_db": [
+    -3,
+    0,
+    3,
+    6,
+    9,
+    12,
+    15
+  ],
+  "n_bargein_per_snr": 20,
+  "n_pure_echo": 30,
+  "n_backchannel": 20,
+  "sw_aec_cal_erle_db": 17.21,
+  "methods": {
+    "path_b_l4_base": {
+      "bargein_recall": {
+        "-3": 0.0,
+        "0": 0.0,
+        "3": 0.0,
+        "6": 0.15,
+        "9": 0.2,
+        "12": 0.3,
+        "15": 0.2
+      },
+      "pure_echo_fpr": 0.0,
+      "backchannel_preserve": 1.0
+    },
+    "path_b_l4_lora_on": {
+      "bargein_recall": {
+        "-3": 0.0,
+        "0": 0.0,
+        "3": 0.0,
+        "6": 0.0,
+        "9": 0.0,
+        "12": 0.0,
+        "15": 0.0
+      },
+      "pure_echo_fpr": 1.0,
+      "backchannel_preserve": 0.3
+    },
+    "sw_aec_semantic": {
+      "bargein_recall": {
+        "-3": 1.0,
+        "0": 1.0,
+        "3": 1.0,
+        "6": 1.0,
+        "9": 1.0,
+        "12": 1.0,
+        "15": 1.0
+      },
+      "pure_echo_fpr": 0.0,
+      "backchannel_preserve": 0.8
+    },
+    "hw_vpio_semantic": {
+      "bargein_recall": {
+        "-3": 1.0,
+        "0": 1.0,
+        "3": 1.0,
+        "6": 1.0,
+        "9": 1.0,
+        "12": 1.0,
+        "15": 1.0
+      },
+      "pure_echo_fpr": 0.0,
+      "backchannel_preserve": 0.8
+    }
+  }
+}

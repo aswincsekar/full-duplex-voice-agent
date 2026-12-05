@@ -123,7 +123,7 @@ What broke along the way — and why the final design looks the way it does:
 1. **PortAudio (`sounddevice`) + Software NLMS AEC drifts on macOS:** Our pure-NumPy Partitioned-Block NLMS AEC (`audio_aec.py`) achieved `+13 to +16 dB` held-out ERLE at calibration, yet drifted out of sample alignment during live multi-turn macOS playback (`dtd = 2.13–2.54`). Switching to native macOS **`AVAudioEngine` + `VoiceProcessingIO`** solved bare-speaker echo permanently (`-68.3 dBFS`).
 2. **macOS `VoiceProcessingIO` exposes a 9-channel aggregate tap (`ch=9`):** `AVAudioConverter` silently outputs zeros (`-120 dBFS`) if asked to downmix `9ch → 1ch` directly. Reading `floatChannelData[0]` (the hardware-echo-cancelled mono voice stream) and performing exact 3:1 downsampling (`48 kHz → 16 kHz`) fixed it cleanly.
 3. **Why pure audio-in (Path B) missed real bare-speaker barge-ins despite 100% synthetic eval:** Path B's L4 projector achieved `100%` Neural AEC and `100%` Barge-In on synthetic `+12 dB` SNR mixes, but real bare MacBook speakers have only `+3 to +5 dB` raw barge-in SNR — making L4 stay stuck on `<WAIT />`. Also, attaching Step 2 LoRA broke L4 gate accuracy (`8/8 → 1/8`), requiring instant `<0.1 ms` `LoRALinear.scale = 0.0` toggling when using L4.
-4. **Qwen3-4B-Instruct-2507 Jinja template `<think>` bug under stock `mlx_lm lora`:** Stock `mlx_lm lora --mask-prompt` injected empty `<think>\n\n</think>` blocks into training targets while live generation omitted them. Custom masking in [train_qwen3_duplex_lora.py](file:///Users/aswin/Developer/full-duplex-v0/train_qwen3_duplex_lora.py) fixed it, and attenuating LoRA to `0.45×` (`scale=6.3`) kept Qwen3's natural conversational variety without template overfitting.
+4. **Qwen3-4B-Instruct-2507 Jinja template `<think>` bug under stock `mlx_lm lora`:** Stock `mlx_lm lora --mask-prompt` injected empty `<think>\n\n</think>` blocks into training targets while live generation omitted them. Custom masking in [train_qwen3_duplex_lora.py](train_qwen3_duplex_lora.py) fixed it, and attenuating LoRA to `0.45×` (`scale=6.3`) kept Qwen3's natural conversational variety without template overfitting.
 5. **Never put concrete example values in system prompts or tool schemas:** Putting `"equipment": "flatbed"` in `find_loads.example_params` made the 4B model guess `"flatbed"` when the user omitted truck type, and putting `"Grabbing Mumbai now."` in a prompt rule made it say `"Mumbai"` when asked about `"Pune"`.
 
 ---
@@ -143,9 +143,19 @@ What broke along the way — and why the final design looks the way it does:
 | `model/mlx_loop_wrapper.py`, `bench_mlx_looping.py` | **Research (Step 3):** Zero-finetuning middle-layer transformer looping benchmark |
 | `docs/ARCHITECTURE.md` | Deep dive into audio bridge, KV caching, BM25 meta-tools, and Path B research |
 | `docs/CLOUD_DEPLOYMENT.md` | Production cloud deployment guide (WebRTC / LiveKit / Plivo India + vLLM/SGLang + landed cost model) |
+| `paper/` | **Technical Paper (arXiv-ready LaTeX + PDF):** `main.tex`, `main.pdf`, `eval_snr_cliff.py`, `eval_system_bench.py`, `make_figures.py`, `results/*.json`, `figures/*.pdf` |
 | `tests/` | Automated pytest suite (`15/15` passing) |
 
 ---
+
+## Technical Paper & Reproducibility
+- **[Technical Paper PDF](paper/main.pdf)** — *"Bridging the Sim-to-Real Gap in Local Full-Duplex Tool-Using Voice Agents: Mid-Layer Dual-Stream Audio Projection vs. Hardware-AEC Modular Pipelines"* (`paper/main.tex`, `paper/references.bib`)
+- Reproduce all paper numbers and vector figures:
+  ```bash
+  python paper/eval_snr_cliff.py      # Sim-to-real SNR cliff + LoRA interference -> paper/results/snr_cliff.json
+  python paper/eval_system_bench.py   # BM25 16->64, hallucination, LoRA diversity, KV cache -> paper/results/system_bench.json
+  python paper/make_figures.py        # Regenerate vector PDFs -> paper/figures/*.pdf
+  ```
 
 ## Documentation
 - **[Architecture Deep Dive](docs/ARCHITECTURE.md)**

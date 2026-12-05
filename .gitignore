@@ -28,3 +28,14 @@ accent_ridge_cpu/
 
 # Jupyter checkpoints
 .ipynb_checkpoints/
+
+# LaTeX build artifacts & packaging
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.blg
+paper/*.fls
+paper/*.fdb_latexmk
+paper/*.synctex.gz
+paper/arxiv_submission.tar.gz
+paper/figures/preview_*.png

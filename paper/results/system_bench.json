@@ -1,0 +1,95 @@
+{
+  "bm25_scaling": {
+    "16_tools": {
+      "n_tools": 16,
+      "n_queries": 20,
+      "recall_at_1": 1.0,
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "avg_ms": 0.139
+    },
+    "64_tools": {
+      "n_tools": 64,
+      "n_queries": 20,
+      "recall_at_1": 1.0,
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "avg_ms": 0.349
+    }
+  },
+  "param_hallucination": {
+    "legacy_schema_full_lora_1.0": {
+      "n_prompts": 20,
+      "n_dispatched": 20,
+      "n_clarified": 0,
+      "n_hallucinated_equipment": 1,
+      "hallucination_rate": 0.05
+    },
+    "clean_schema_full_lora_1.0": {
+      "n_prompts": 20,
+      "n_dispatched": 20,
+      "n_clarified": 0,
+      "n_hallucinated_equipment": 0,
+      "hallucination_rate": 0.0
+    },
+    "clean_schema_atten_lora_0.45": {
+      "n_prompts": 20,
+      "n_dispatched": 20,
+      "n_clarified": 0,
+      "n_hallucinated_equipment": 0,
+      "hallucination_rate": 0.0
+    },
+    "clean_schema_base_0.0": {
+      "n_prompts": 20,
+      "n_dispatched": 20,
+      "n_clarified": 0,
+      "n_hallucinated_equipment": 0,
+      "hallucination_rate": 0.0
+    }
+  },
+  "dialogue_diversity": {
+    "base_0.0": {
+      "distinct_2": 0.7482,
+      "distinct_3": 0.8061,
+      "avg_words": 19.8,
+      "sample_replies": [
+        "Glad you reached out! How can I help you today?",
+        "Got it \u2014 I can help with weather checks, web searches, math conversions, timers, freight loads, route estimates, and more. What would you like to tackle first?",
+        "Glad I could help \u2014 let me know what you need next!",
+        "Got it \u2014 take your time. Whenever you're ready, just drop what you'd like to do next."
+      ]
+    },
+    "atten_0.45": {
+      "distinct_2": 0.8462,
+      "distinct_3": 0.9156,
+      "avg_words": 12.6,
+      "sample_replies": [
+        "Doing great \u2014 just rolling out some new load search features. What are you working on today?",
+        "I've got a lot of tools to pull from \u2014 let me know what you're looking for, whether it's loads, weather, equipment, or something else.",
+        "You're welcome! Have a great day.",
+        "Sure thing \u2014 take your time."
+      ]
+    },
+    "full_1.0": {
+      "distinct_2": 0.6786,
+      "distinct_3": 0.6948,
+      "avg_words": 12.0,
+      "sample_replies": [
+        "Doing great, thanks for asking! How are you?",
+        "I can help pull up live loads, check weather conditions, or find equipment needs across the country.",
+        "You're welcome! Have a great day.",
+        "Take care!"
+      ]
+    }
+  },
+  "kv_cache_speedup": {
+    "n_followup_turns": 16,
+    "cold_mean_ms": 815.0,
+    "cold_std_ms": 222.6,
+    "warm_mean_ms": 469.6,
+    "warm_std_ms": 273.9,
+    "speedup_x": 1.74,
+    "avg_reused_tokens": 843.9,
+    "avg_prefill_tokens": 17.2
+  }
+}
