@@ -1,9 +1,17 @@
-\begin{thebibliography}{15}
+\begin{thebibliography}{21}
 \providecommand{\natexlab}[1]{#1}
 \providecommand{\url}[1]{\texttt{#1}}
 \expandafter\ifx\csname urlstyle\endcsname\relax
   \providecommand{\doi}[1]{doi: #1}\else
   \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Balam et~al.(2026)Balam, Bartley, Casanova, Chauhan, Chen, Chen,
+  et~al.]{balam2026voicechat}
+Jagadeesh Balam, Travis~M. Bartley, Edresson Casanova, Sanjay~Singh Chauhan,
+  Chen Chen, Zhehuai Chen, et~al.
+\newblock {NemotronLabs VoiceChat}: An open full-duplex speech-to-speech model
+  with tool calling capabilities.
+\newblock \emph{arXiv preprint arXiv:2609.21967}, 2026.
 
 \bibitem[Chu et~al.(2024)Chu, Xu, Yang, Wei, Wei, Guo, Leng, Lv, He, Lin,
   et~al.]{chu2024qwen2audio}
@@ -42,6 +50,18 @@ Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody~Hao Yu,
 \newblock In \emph{Proceedings of the 29th Symposium on Operating Systems
   Principles (SOSP)}, 2023.
 
+\bibitem[Li et~al.(2026)Li, Wu, Hou, and Li]{li2026uaf}
+Yadong Li, Guoxin Wu, Haiping Hou, and Biye Li.
+\newblock {UAF}: A unified audio front-end {LLM} for full-duplex speech
+  interaction.
+\newblock \emph{arXiv preprint arXiv:2604.19221}, 2026.
+
+\bibitem[Lin et~al.(2026)Lin, Chen, Chen, and Lee]{lin2026fullduplexv3}
+Guan-Ting Lin, Chen Chen, Zhehuai Chen, and Hung-yi Lee.
+\newblock {Full-Duplex-Bench-v3}: Benchmarking tool use for full-duplex voice
+  agents under real-world disfluency.
+\newblock \emph{arXiv preprint arXiv:2604.04847}, 2026.
+
 \bibitem[Panayotov et~al.(2015)Panayotov, Chen, Povey, and
   Khudanpur]{panayotov2015librispeech}
 Vassil Panayotov, Guoguo Chen, Daniel Povey, and Sanjeev Khudanpur.
@@ -61,6 +81,14 @@ Stephen Robertson and Hugo Zaragoza.
 \newblock The probabilistic relevance framework: {BM25} and beyond.
 \newblock \emph{Foundations and Trends in Information Retrieval}, 3\penalty0
   (4):\penalty0 333--389, 2009.
+
+\bibitem[Roy et~al.(2026)Roy, Raiman, Lee, Ene, Kirby, Kim, Kim, and
+  Catanzaro]{roy2026personaplex}
+Rajarshi Roy, Jonathan Raiman, Sang-gil Lee, Teodor-Dumitru Ene, Robert Kirby,
+  Sungwon Kim, Jaehyeon Kim, and Bryan Catanzaro.
+\newblock {PersonaPlex}: Voice and role control for full duplex conversational
+  speech models.
+\newblock \emph{arXiv preprint arXiv:2602.06053}, 2026.
 
 \bibitem[Saunshi et~al.(2025)Saunshi, Dikkala, Li, Kumar, and
   Reddi]{saunshi2025looping}
@@ -84,6 +112,12 @@ Changli Tang, Wenyi Yu, Guangzhi Sun, Xianzhao Chen, Tian Tan, Wei Li, Lu~Lu,
 \newblock In \emph{International Conference on Learning Representations
   (ICLR)}, 2024.
 
+\bibitem[Wang et~al.(2026)Wang, Zhang, Wang, and Ma]{wang2026pace}
+Shibo Wang, Zicheng Zhang, Libo Wang, and Junfeng Ma.
+\newblock {PACE}: A playback-aligned context engine for {LLM}-based full-duplex
+  voice dialogue.
+\newblock \emph{arXiv preprint arXiv:2608.07631}, 2026.
+
 \bibitem[Wang et~al.(2024)Wang, Li, Fu, Shen, Xie, Li, Sun, and
   Ma]{wang2024freezeomni}
 Xiong Wang, Yangze Li, Chaoyou Fu, Yunhang Shen, Lei Xie, Ke~Li, Xing Sun, and
@@ -97,6 +131,13 @@ Zhifei Xie and Changqiao Wu.
 \newblock {Mini-Omni}: Language models can hear, talk while thinking in
   streaming.
 \newblock \emph{arXiv preprint arXiv:2408.16725}, 2024.
+
+\bibitem[Xu et~al.(2025)Xu, Guo, Hu, Chu, Wang, He, Wang, Shi,
+  et~al.]{xu2025qwen3omni}
+Jin Xu, Zhifang Guo, Hangrui Hu, Yunfei Chu, Xiong Wang, Jinzheng He, Yuxuan
+  Wang, Xian Shi, et~al.
+\newblock {Qwen3-Omni} technical report.
+\newblock \emph{arXiv preprint arXiv:2509.17765}, 2025.
 
 \bibitem[Yang et~al.(2025)Yang, Li, Yang, Zhang, Hui, Zheng, Yu, Gao, Huang,
   Lv, et~al.]{yang2025qwen3}
