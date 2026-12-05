@@ -1,0 +1,74 @@
+# Option B: Decoupled Full-Duplex Core (Frozen Continuous Speech Encoder + Frozen Looped Text LLM -> Streaming TTS)
+# Target Hardware: Google Colab L4 (24 GB VRAM, native BF16) — trains in minutes with ~1-3M trainable params.
+
+seed: 42
+
+audio:
+  sample_rate: 24000
+  frame_rate: 12.5                        # 80 ms per frame
+
+encoder:
+  # "whisper" (recommended: strong ASR semantics, pooled 50 Hz -> 12.5 Hz)
+  # or "mimi_continuous" (strictly causal native 12.5 Hz pre-quantizer latents)
+  type: "whisper"
+  model_id: "openai/whisper-base.en"      # d_enc = 512 (tiny.en=384, small.en=768)
+  d_enc: 512
+  # Causal chunked extraction for Whisper (keeps streaming parity: window_sec context per frame chunk)
+  whisper_chunk_sec: 4.0
+
+model:
+  # Backbone LLM: "HuggingFaceTB/SmolLM2-135M" or "Qwen/Qwen2.5-0.5B"
+  backbone_name: "HuggingFaceTB/SmolLM2-135M"
+  warm_start_backbone: true
+  freeze_backbone: true                   # Keeps LLM weights + pretrained vocab 100% frozen!
+  num_core_layers: 4                      # Extract 4 contiguous middle layers (or set null for all layers)
+  core_layer_start: null                  # null => centered middle layers
+  num_loops: 3                            # Loop the block k=3 times (recurrent latent refinement)
+  use_loop_lora: true                     # Lightweight rank-8 per-loop adapters while backbone stays frozen
+  loop_lora_rank: 8
+  loop_lora_alpha: 16.0
+  # Modality projector: "linear" (supports closed-form Ridge warm-start) or "mlp"
+  projector_type: "linear"
+  ridge_init: true                        # Closed-form Ridge warm-start of projector before gradient steps
+  ridge_lambda: 10.0
+
+loss:
+  pad_weight: 0.15                        # Down-weight sparse <PAD> frames so text tokens learn crisply
+  text_weight: 1.0                        # Regular vocabulary tokens
+  stop_weight: 5.0                        # Up-weight <STOP> for fast, high-recall barge-in cutoffs
+
+data:
+  raw_audio_dir: "artifacts/synthetic_bargein"
+  feature_shard_dir: "artifacts/option_b_shards"
+  local_cache_dir: "/content/local_option_b_shards"
+  seq_len: 250                            # 20 seconds per window (250 * 80 ms)
+  window_stride: 62
+  stop_trigger_delay_frames: 2            # Emit <STOP> 2 frames (160 ms) after user barge-in starts
+
+train:
+  device: "auto"
+  bf16: true
+  batch_size: 4
+  grad_accum_steps: 4
+  learning_rate: 1.0e-3                   # Higher LR works cleanly since backbone is frozen
+  min_lr_ratio: 0.1
+  weight_decay: 0.01
+  betas: [0.9, 0.95]
+  grad_clip: 1.0
+  warmup_steps: 30
+  max_steps: 400                          # Converges rapidly with frozen backbone + continuous encoder
+  log_every_steps: 10
+  eval_every_steps: 50
+  save_every_steps: 100
+  save_every_minutes: 15.0
+  checkpoint_dir: "artifacts/option_b_checkpoints"
+  num_workers: 2
+
+eval:
+  max_frames: null
+  temperature: 0.0                        # Greedy decoding for clean text + crisp <STOP>
+  tts_engine: "auto"                      # "kokoro", "edge-tts", or "synthetic"
+  silence_window_ms: 320
+  silence_dbfs_threshold: -32.0
+  silence_drop_db_threshold: 15.0
+  output_dir: "artifacts/option_b_eval"

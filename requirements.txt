@@ -1,0 +1,26 @@
+# Core runtime (Apple Silicon macOS + cross-platform tests)
+torch>=2.2.0
+transformers>=4.46.0
+torchaudio>=2.2.0
+accelerate>=0.30.0
+numpy>=1.24.0
+soundfile>=0.12.1
+sounddevice>=0.4.6
+pyyaml>=6.0
+
+# Apple Silicon 4-bit LLM inference & LoRA
+mlx>=0.22.0; sys_platform == "darwin" and platform_machine == "arm64"
+mlx-lm>=0.22.0; sys_platform == "darwin" and platform_machine == "arm64"
+
+# Fast local TTS (Kokoro-82M 24 kHz) & fallback
+kokoro>=0.9.2
+edge-tts>=6.1.12
+
+# Optional CPU INT8 ASR fallback & dataset tools
+faster-whisper>=1.0.3
+huggingface-hub>=0.24.0
+pyarrow>=15.0.0
+
+# Testing & benchmarks
+pytest>=8.0.0
+matplotlib>=3.8.0

@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# macOS
+.DS_Store
+
+# Model weights, datasets, cached audio, compiled binaries, and local notes
+artifacts/
+*.wav
+*.flac
+*.mp3
+*.npz
+*.npy
+*.pt
+*.pth
+*.safetensors
+*.bin
+*.gguf
+
+# Separate local experiment directory
+accent_ridge_cpu/
+
+# Jupyter checkpoints
+.ipynb_checkpoints/

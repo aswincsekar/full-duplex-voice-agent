@@ -1,0 +1,78 @@
+# Full-Duplex Speech-to-Speech PoC Configuration (~150M effective depth via weight-tied looping)
+# Target Hardware: Google Colab L4 (24 GB VRAM, native BF16)
+
+seed: 42
+
+audio:
+  sample_rate: 24000
+  frame_rate: 12.5                  # 80 ms per frame (1920 samples at 24 kHz)
+  mimi_model_id: "kyutai/mimi"
+  num_codebooks: 4                  # CB0 = semantic, CB1..3 = acoustic
+  audio_vocab_size: 2048            # Mimi RVQ codebook size (index 2048 reserved for <AUDIO_BOS>)
+
+model:
+  # Warm-start backbone: "HuggingFaceTB/SmolLM2-135M" or "Qwen/Qwen2.5-0.5B"
+  backbone_name: "HuggingFaceTB/SmolLM2-135M"
+  warm_start_backbone: true
+  num_core_layers: 4                # Extract 4 contiguous middle transformer layers
+  core_layer_start: null            # null => auto-select middle 4 layers of backbone
+  num_loops: 3                      # Reuse 4-layer block k=3 times (effective depth = 12)
+  use_loop_lora: false              # Optional rank-8 per-loop LoRA adapters in addition to loop embeddings
+  loop_lora_rank: 8
+  loop_lora_alpha: 16.0
+  # Acoustic depth head (autoregressively predicts CB1, CB2, CB3 from h_t + CB0..CB2)
+  depth_d_model: 512
+  depth_n_heads: 8
+  depth_n_layers: 4
+  depth_ffn_dim: 2048
+  depth_dropout: 0.05
+
+loss:
+  text_weight: 1.0
+  cb0_weight: 1.0
+  cb1_weight: 0.25
+  cb2_weight: 0.25
+  cb3_weight: 0.25
+  text_pad_weight: 1.0              # Set < 1.0 (e.g., 0.2) if <TEXT_PAD> dominates non-speech frames
+
+data:
+  synthetic_duration_sec: 600       # 10-minute overfit test dataset
+  num_bargein_clips: 28             # 25-30 scripted mid-sentence barge-ins
+  bargein_stop_min_frames: 2        # 160 ms
+  bargein_stop_max_frames: 4        # 320 ms
+  raw_audio_dir: "artifacts/synthetic_bargein"
+  shard_dir: "artifacts/shards"
+  local_cache_dir: "/content/local_shards"  # Used automatically in Colab to avoid Drive I/O bottlenecks
+  seq_len: 250                      # 20 seconds per training window (250 * 80 ms)
+  window_stride: 62                 # ~5 second stride for rich overlapping overfit windows
+
+train:
+  device: "auto"                    # "auto", "cuda", or "cpu"
+  bf16: true
+  batch_size: 4
+  grad_accum_steps: 4               # Effective batch = 16 windows (320 sec of stereo audio / step)
+  learning_rate: 3.0e-4
+  min_lr_ratio: 0.1
+  weight_decay: 0.01
+  betas: [0.9, 0.95]
+  grad_clip: 1.0
+  warmup_steps: 50
+  max_steps: 1000
+  log_every_steps: 10
+  eval_every_steps: 100
+  save_every_steps: 200
+  save_every_minutes: 15.0          # Time-based checkpointing for Colab preemption safety
+  checkpoint_dir: "artifacts/checkpoints"
+  num_workers: 2
+
+eval:
+  max_frames: null                  # null => run full duration of held-out stereo test clip
+  text_temperature: 0.0             # 0.0 = greedy inner monologue
+  cb0_temperature: 0.6
+  cb0_top_k: 50
+  acoustic_temperature: 0.6
+  acoustic_top_k: 50
+  silence_window_ms: 320            # 4 frames after barge-in onset
+  silence_dbfs_threshold: -32.0     # Assistant RMS below this (or >= 15 dB drop) counts as silence
+  silence_drop_db_threshold: 15.0
+  output_dir: "artifacts/eval_outputs"
