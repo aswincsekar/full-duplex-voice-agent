@@ -1,6 +1,6 @@
 \documentclass[10pt,twocolumn]{article}
 
-\usepackage[margin=0.72in,columnsep=0.26in]{geometry}
+\usepackage[margin=0.72in,columnsep=0.25in]{geometry}
 \usepackage{mathptmx}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
@@ -16,13 +16,16 @@
 \usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
 
 \setlist[itemize]{leftmargin=1.15em,itemsep=1.5pt,topsep=2pt,parsep=0pt}
-\setlength{\parskip}{1.5pt}
+\setlength{\parskip}{1.2pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{8pt plus 2pt minus 2pt}
+\raggedbottom
 
-\title{\vspace{-1.4em}\Large\bfseries Bridging the Sim-to-Real Gap in Local Full-Duplex Tool-Using Voice Agents:\\
-Mid-Layer Dual-Stream Audio Projection vs.\ Hardware-AEC Modular Pipelines}
+\title{\vspace{-1.4em}\Large\bfseries Zero-Gradient Mid-Layer Speech Alignment for\\
+Local Full-Duplex Tool-Using Voice Agents}
 
 \author{
-Aswin Chandrasekaran\thanks{Correspondence: \texttt{aswincsekar@gmail.com}. Open-source code, Swift VPIO bridge, and benchmark scripts: \url{https://github.com/aswincsekar/full-duplex-voice-agent}.}\\
+Aswin Chandrasekaran\thanks{Correspondence: \texttt{aswincsekar@gmail.com}. Open-source code, closed-form solver, Swift VPIO bridge, and benchmarks: \url{https://github.com/aswincsekar/full-duplex-voice-agent}.}\\
 \normalsize HeyBubba AI
 }
 \date{}
@@ -31,229 +34,366 @@ Aswin Chandrasekaran\thanks{Correspondence: \texttt{aswincsekar@gmail.com}. Open
 \maketitle
 
 \begin{abstract}
-Building a real-time, full-duplex, tool-using voice agent that runs locally on consumer laptop speakers without headphones exposes a stark gap between synthetic audio benchmarks and live acoustic conditions. We present a controlled empirical comparison of two full-duplex architectures sharing a frozen 4-bit \texttt{Qwen3-4B} backbone on a 24\,GB Apple Silicon laptop: (1)~\emph{Path~B}, an end-to-end dual-stream audio projector ($6.9\text{M}$ parameters) injected directly into mid-layer $L{=}4$ of the language model for native neural acoustic echo cancellation (AEC) and turn control, and (2)~a \emph{modular hardware-AEC full-duplex system} combining Apple's \texttt{VoiceProcessingIO} DSP (via a native Swift 9-channel aggregate tap), unified MPS FP16 \texttt{whisper-small.en} ASR (81--115\,ms), a semantic barge-in/backchannel gate, persistent MLX KV prefix caching, and a constant-prompt BM25 asynchronous tool worker in 3.28\,GB unified RAM. Although Path~B reaches 100\% (15/15) unseen-speaker barge-in stopping on in-distribution validation, evaluating across held-out LibriSpeech speakers under a realistic 145\,ms MacBook room impulse response reveals a severe \emph{sim-to-real cliff}: recall collapses to 0\% (0/20) across the $-3$ to $+3$\,dB bare-speaker SNR regime and peaks at 30\% at $+12$\,dB. Furthermore, activating a text-only duplex LoRA adapter during mid-layer audio injection triggers catastrophic representation interference, driving pure-echo false-positive rate from 0\% to 100\% (30/30). In contrast, the hardware-AEC modular system achieves 100\% (140/140) barge-in recall from $-3$ to $+15$\,dB with 0\% (0/30) pure-echo FPR, 80\% backchannel preservation, 100\% BM25 Recall@1 scaling from 16 to 64 tools in 0.35\,ms, a $1.74\times$ multi-turn speedup via MLX KV prefix caching (98.0\% token reuse), and peak lexical diversity at $0.45\times$ LoRA attenuation. Finally, we report a negative result on zero-finetuning middle-layer looping ($k{=}2,3$) and analyze single-L4 cloud telephony economics (\$0.0076--\$0.015/min landed across India/Plivo and US SIP).
+Most speech-enabled language models map frozen audio features into the language model's input token embeddings (layer $L{=}0$) and train that bridge with gradient descent over thousands of hours of speech. We show that a much simpler approach works with \textbf{zero gradient steps}: move the injection just a few layers deeper, and solve a single closed-form Ridge regression matrix in \textbf{2.42\,s} on a laptop. Across four frozen 4-bit LLMs (\texttt{Qwen3.5-4B}, \texttt{Qwen3.5-2B}, \texttt{Qwen3-4B}, and \texttt{Llama-3.2-3B}), closed-form alignment fails at $L{=}0$ (6.7--23.3\% spoken QA) because input embeddings act like a discrete word dictionary. Only 3 to 8 layers deeper, hidden states form a smooth semantic space where speech and text already align linearly. Injecting \texttt{whisper-large-v3-turbo} encoder features at $L{=}3$ of \texttt{Qwen3.5-4B} jumps from 6.7\% to \textbf{76.7\% held-out spoken QA} ($p{=}3.5{\times}10^{-8}$), beating a 30-epoch $L{=}0$ 2-layer MLP by \textbf{+66.7\,pp}. Fitted strictly on 10,927 LibriSpeech audiobook utterances (zero TTS, zero QA prompts), the same closed-form map reaches \textbf{73.3\% QA} on \texttt{Qwen3.5-4B} and \textbf{80.0\% unseen-speaker Word F1} on \texttt{Qwen3-4B} ($L{=}6$), while \texttt{Llama-3.2-3B} ($L{=}8$) reaches \textbf{100\% (10/10) spoken intent}. Without any noise training, $L{=}3$ Ridge suffers \textbf{0.0\,pp QA drop at $+10$\,dB} pink noise. Finally, we show why echo cancellation should stay in hardware rather than inside the LLM: a trained neural echo-cancelling projector collapses to \textbf{0\%} bare-speaker barge-in recall under a 145\,ms MacBook room IR and fails under LoRA interference (100\% echo false positives). Wrapping our frozen $L{=}3$ Ridge adapter inside macOS kernel \texttt{VoiceProcessingIO} hardware AEC (\textbf{100\%} barge-in recall, $-68.3$\,dBFS echo floor) yields a live \textbf{3.45\,GB} local hands-free voice agent with native \texttt{<tool\_call>} async tools and no ASR decoder in memory, alongside a clear breakdown of what works today and what still fails.
 \end{abstract}
 
 \section{Introduction}
 
-Full-duplex spoken dialogue—where a voice agent simultaneously listens, distinguishes user interruptions from its own loudspeaker echo, preserves conversational backchannels (\emph{``uh-huh''}, \emph{``okay''}), and executes asynchronous external tools without blocking speech—is widely studied through two competing lenses. \emph{Native full-duplex speech models} such as Moshi~\cite{defossez2024moshi}, Mini-Omni~\cite{xie2024miniomni}, Freeze-Omni~\cite{wang2024freezeomni}, LLaMA-Omni~\cite{fang2024llamaomni}, PersonaPlex~\cite{roy2026personaplex}, and NemotronLabs VoiceChat~\cite{balam2026voicechat} seek to unify audio perception, turn-taking, and generation (and increasingly tool calling) within a single neural network. Conversely, \emph{modular full-duplex systems} compose dedicated acoustic echo cancellation (AEC), fast streaming ASR, an LLM with prefix caching, and streaming TTS behind an asynchronous event loop.
+Connecting a frozen speech encoder to a frozen large language model (LLM) usually follows one recipe~\cite{ma2024slamasr,tang2024salmonn,chu2024qwen2audio,wang2024freezeomni,xu2025qwen25omni}: project audio frames into the LLM's input embedding layer ($L{=}0$), then train the projector with backpropagation across thousands of hours of speech.
 
-When deploying a local, tool-using voice agent on a bare consumer laptop (built-in speakers and microphone, no headset, $\le 4$\,GB memory budget), practitioners face an acute tension: native audio-injected projectors are appealing because they promise zero-ASR barge-in and unified neural AEC, yet their robustness under real room acoustics, loudspeaker nonlinearity, and simultaneous tool-calling fine-tuning remains under-documented. Meanwhile, modular systems are frequently dismissed as ``cascaded,'' even though hardware DSP AEC and sub-100\,ms GPU ASR have narrowed the latency gap dramatically.
+Yet $L{=}0$ is the hardest possible layer for a simple map to hit. Input embeddings are a sharp, discrete lookup table of subword IDs. Continuous speech features rarely land cleanly on discrete token vectors without heavy nonlinear training. Just 3 to 8 layers inside the LLM, however, the network has already mixed subwords into smooth, continuous meaning.
 
-In this work, we explicitly distinguish a \emph{full-duplex conversational system} (the user-facing behavior of simultaneous listen/speak, instant barge-in, and non-blocking async tools) from a \emph{native full-duplex end-to-end model}, and evaluate both head-to-head on identical Apple Silicon hardware using the same 4-bit \texttt{Qwen3-4B-Instruct-2507}~\cite{yang2025qwen3} backbone and \texttt{whisper-small.en}~\cite{radford2023whisper} encoder. Our empirical investigation yields five concrete contributions:
-
-\begin{itemize}
-    \item \textbf{Mid-Layer Audio Injection Depth \& Path~B Sim-to-Real Cliff:} Through a controlled Ridge injection sweep across layers $L \in \{0,4,6,8,10,28\}$, we identify an early-mid sweet spot ($L{=}4\text{--}6$) where audio representations best steer a frozen LLM. Training a $6.9\text{M}$-parameter dual-stream cross-attention projector at $L{=}4$ achieves 100\% (15/15) unseen-speaker barge-in on in-distribution validation—yet collapses to \textbf{0\%} across $-3\text{ to }+3$\,dB SNR under a realistic 145\,ms room impulse response and 2.4\,s live window.
-    \item \textbf{Catastrophic Text-LoRA Interference on Mid-Layer Audio:} Leaving a text-only tool-calling LoRA~\cite{hu2022lora} active during $L{=}4$ audio injection destroys the projector's operating subspace, spiking pure-echo false stops from \textbf{0\% to 100\%} (30/30) and reducing barge-in recall to 0\% across all SNRs. Toggling \texttt{LoRALinear.scale = 0.0} in-place restores base behavior in $<0.1$\,ms with zero extra memory.
-    \item \textbf{Production Local Hardware-AEC Architecture (3.28\,GB RAM):} We document a critical macOS \texttt{VoiceProcessingIO} (VPIO) engineering quirk—enabling VPIO on both input and output yields a 9-channel aggregate tap whose \texttt{AVAudioConverter} downmix outputs silence ($-120$\,dBFS), whereas directly extracting \texttt{floatChannelData[0]} yields a \textbf{$-68.3$\,dBFS} bare-speaker echo floor—paired with unified MPS FP16 Whisper (81--115\,ms) achieving \textbf{100\% (140/140)} barge-in recall from $-3$ to $+15$\,dB and 0\% pure-echo FPR.
-    \item \textbf{Scalable Async Tooling, LoRA Attenuation, and MLX KV Caching:} We evaluate a constant-4-tag BM25~\cite{robertson2009bm25} tool discovery protocol (100\% Recall@1 at 16 and 64 tools in 0.14--0.35\,ms), quantify optional-parameter hallucination elimination (5\% $\to$ 0\%), demonstrate an empirical diversity sweet spot at \textbf{$0.45\times$ LoRA attenuation} ($\text{Distinct-3} = 0.916$ vs.\ $0.695$ at $1.0\times$), and measure a \textbf{$1.74\times$} multi-turn speedup via persistent MLX KV prefix caching (98.0\% token reuse).
-    \item \textbf{Zero-Finetuning Layer Looping \& Cloud Telephony Economics:} We report a controlled negative result on test-time middle-layer looping~\cite{saunshi2025looping} ($k{=}2,3$) in 4-bit \texttt{Qwen3-4B} and present a transparent single-L4 cloud deployment breakdown (\$0.0076/min via Plivo India; \$0.008--\$0.015/min US SIP).
-\end{itemize}
-
-\section{Related Work}
-
-\textbf{Native Speech-to-Speech \& Multimodal LLMs.}
-Moshi~\cite{defossez2024moshi} models user and agent audio streams jointly via a parallel acoustic-semantic transformer trained on millions of hours of audio, achieving true full-duplex conversational dynamics without an external ASR module; PersonaPlex~\cite{roy2026personaplex} extends this paradigm to dynamic voice and role conditioning at 7B scale, while NemotronLabs VoiceChat~\cite{balam2026voicechat} adds parallel structured tool-calling streams. Mini-Omni~\cite{xie2024miniomni}, LLaMA-Omni~\cite{fang2024llamaomni}, and Qwen3-Omni~\cite{xu2025qwen3omni} attach streaming speech decoders to multimodal LLMs, while Freeze-Omni~\cite{wang2024freezeomni} freezes the LLM backbone and learns a dedicated turn-state classifier for barge-in control. Audio-understanding LLMs such as SALMONN~\cite{tang2024salmonn} and Qwen2-Audio~\cite{chu2024qwen2audio} align Whisper or audio-encoder representations to LLM embedding layers ($L{=}0$). Recent benchmarks such as Full-Duplex-Bench-v3~\cite{lin2026fullduplexv3} specifically evaluate full-duplex tool-using voice agents under disfluency. Our Path~B prototype differs by testing direct \emph{mid-layer} hidden-state injection ($L{=}4$) initialized via closed-form Ridge regression, and explicitly measuring its sim-to-real failure under acoustic echo and concurrent LoRA adaptation.
-
-\textbf{Acoustic Echo Cancellation \& Playback Alignment.}
-Classical partitioned-block frequency-domain adaptive filters (PBFDAF)~\cite{soo1990pbfdaf} provide strong linear echo cancellation in stationary settings, but suffer phase drift under consumer OS audio-driver jitter (e.g., PortAudio callback skew). Recent 2026 work explores unifying front-end AEC/VAD processing with LLMs (UAF~\cite{li2026uaf}) and aligning interrupted LLM context to actual playback boundaries (PACE~\cite{wang2026pace}). Platform DSP stacks such as Apple's \texttt{VoiceProcessingIO} run kernel-synchronized hardware reference capture and nonlinear residual suppression. We empirically compare both classical/hardware AEC and playback-timestamped semantic gating against neural dual-stream AEC.
-
-\textbf{Efficient Tool Calling, Prefix Caching, and Test-Time Depth.}
-Large tool catalogs inflate LLM prompt tokens and degrade latency; sparse retrieval via BM25~\cite{robertson2009bm25} enables constant-size tool schemas. KV-cache prefix reuse is standard in server engines like vLLM~\cite{kwon2023vllm} and SGLang~\cite{zheng2024sglang}, but rarely benchmarked on consumer Apple Silicon MLX voice loops. Finally, recent theory on looped transformers~\cite{saunshi2025looping} shows that repeating middle layers expands latent reasoning depth; we test whether zero-finetuning middle-layer repetition transfers to quantized 4-bit edge agents.
+This suggests a simple question: \emph{if we inject speech features a few layers deeper inside a frozen 4-bit LLM, do speech and text already line up through a single linear equation---with zero gradient steps?}
 
 \begin{figure*}[t]
     \centering
     \includegraphics[width=\textwidth]{figures/fig1_architecture.pdf}
-    \caption{Comparison of the two local full-duplex architectures evaluated on the same 4-bit \texttt{Qwen3-4B} backbone and \texttt{whisper-small.en} encoder. \textbf{(a)}~Path~B injects 16 learned dual-stream audio slots directly at layer $L{=}4$ for native turn control, exposing a severe sim-to-real SNR cliff and text-LoRA interference. \textbf{(b)}~The production modular system pairs Apple \texttt{VoiceProcessingIO} (\texttt{ch=9} direct tap, $-68.3$\,dBFS echo floor) with unified MPS FP16 Whisper, semantic gating, KV-cached MLX inference ($0.45\times$ LoRA), an asynchronous BM25 tool worker, and clause-streamed Kokoro-82M TTS in 3.28\,GB RAM.}
+    \caption{\textbf{(a)}~Live zero-ASR local voice agent in 3.45\,GB unified RAM: macOS kernel \texttt{VoiceProcessingIO} cancels loudspeaker echo ($-68.3$\,dBFS floor), \texttt{whisper-large-v3-turbo} runs encoder-only (decoder deleted), a 2.4\,s closed-form Ridge matrix injects speech directly at layer $L{=}3$ of frozen 4-bit \texttt{Qwen3.5-4B}, and the LLM emits direct answers or native \texttt{<tool\_call>} jobs while streaming Kokoro-82M speech. \textbf{(b)}~Zero-gradient $L{=}0$ vs.\ best mid-layer alignment across four frozen 4-bit LLMs (see Tables~\ref{tab:layers}--\ref{tab:scaling} for exact matched configs; \texttt{Qwen3-4B} $L{=}0$ uses \texttt{whisper-small.en} while all other $L{=}0$ bars use \texttt{whisper-turbo}).}
     \label{fig:arch}
 \end{figure*}
 
-\section{System Architectures}
+Using exact closed-form Ridge regression~\cite{hoerl1970ridge} on a single Apple Silicon laptop, we find that the answer is \textbf{yes}. Our experiments boil down to four simple, reproducible findings:
 
-Figure~\ref{fig:arch} contrasts both architectures built on the same 4-bit quantized \texttt{Qwen3-4B-Instruct-2507}~\cite{yang2025qwen3} (36 transformer layers, $d_{\text{llm}}{=}2560$) and \texttt{whisper-small.en}~\cite{radford2023whisper} ($d_{\text{enc}}{=}768$) on a 24\,GB Apple Silicon Mac.
+\begin{enumerate}[leftmargin=1.3em,itemsep=2pt,topsep=2pt]
+    \item \textbf{Depth beats training:} A 2.42\,s linear matrix at layer $L{=}3$ of frozen 4-bit \texttt{Qwen3.5-4B} scores \textbf{76.7\% spoken QA}---beating a 30-epoch $L{=}0$ neural MLP (10.0\%) by \textbf{+66.7\,pp} (Figure~\ref{fig:arch}b). When we do add a small nonlinear residual MLP on top of the frozen Ridge matrix, it beats random initialization by \textbf{+56.7\,pp QA at Epoch~3} (5.2\,s).
+    \item \textbf{Model architecture sets the sweet spot:} Hybrid linear-attention models (\texttt{Qwen3.5-4B/2B}~\cite{yang2025gdn}) peak early ($L{=}3\text{--}4$) and excel at answering questions (\textbf{76.7\% QA}). Standard attention models (\texttt{Qwen3-4B}, \texttt{Llama-3.2-3B}~\cite{yang2025qwen3,grattafiori2024llama3}) peak deeper ($L{=}6\text{--}8$) and excel at repeating exact words (\textbf{80.0\% Word F1}) and classifying spoken commands (\textbf{100\% intent} on \texttt{Llama-3.2-3B}).
+    \item \textbf{Better encoders and read audiobooks transfer for free:} Upgrading the frozen Whisper encoder from \texttt{base.en} to \texttt{large-v3-turbo} adds \textbf{+40.0\,pp QA} with zero extra training. Fitting strictly on 10,927 LibriSpeech audiobook utterances (zero TTS, zero questions) still yields \textbf{73.3\% QA} and \textbf{80.0\% Word F1}, and survives $+10$\,dB ambient pink noise with \textbf{0.0\,pp QA loss}.
+    \item \textbf{Keep echo cancellation in hardware, not inside the LLM:} When running hands-free over bare laptop speakers, a trained neural dual-stream $L{=}4$ echo-cancelling projector collapses to \textbf{0\% (0/60)} barge-in recall under a realistic 145\,ms room impulse response---and breaks completely if a dialogue LoRA~\cite{hu2022lora} is active (100\% echo false stops). Keeping the LLM 100\% frozen and wrapping our $L{=}3$ Ridge adapter in macOS kernel \texttt{VoiceProcessingIO} hardware AEC yields \textbf{100\% (140/140)} barge-in recall and powers a working \textbf{3.45\,GB} live hands-free tool-using voice agent with no ASR decoder in memory (Figure~\ref{fig:arch}a).
+\end{enumerate}
 
-\subsection{Path B: Mid-Layer $L{=}4$ Dual-Stream Projector}
-Rather than projecting audio frames into the token embedding space ($L{=}0$), Path~B asks whether injecting compressed audio latents directly into an early-mid transformer layer $L$ (where syntactic and semantic features have already formed) allows a frozen 4-bit LLM to perform neural AEC and barge-in detection with minimal parameters.
+We also report an honest breakdown of where this simple linear method still falls short in real live conversations (multi-turn state drift, short single-word smearing, and rare proper-noun blur).
 
-Given a 2.4\,s microphone window $x_{\text{mic}}$ and far-end TTS reference window $x_{\text{ref}}$ at 16\,kHz, the frozen \texttt{whisper-small.en} encoder extracts frame sequences $H_{\text{mic}}, H_{\text{ref}} \in \mathbb{R}^{T \times 768}$. A lightweight 2-layer cross-attention bottleneck projector ($6.9\text{M}$ parameters) attends over the concatenated dual-stream features using $K{=}16$ learned query slots and maps them to $\Delta H_L \in \mathbb{R}^{16 \times 2560}$. During the forward pass, $\Delta H_L$ replaces the user-span hidden states after layer $L{=}4$ of the frozen \texttt{Qwen3-4B} model, which then generates a single control prefix token (\texttt{[WAIT]} for pure echo, \texttt{[CONTINUE]} for backchannels, \texttt{[STOP]} for true barge-in) followed by a spoken response.
+\section{Related Work}
 
-To avoid cold-start optimization collapse, we initialize the projector's output map via closed-form $L_2$-regularized Ridge regression ($\lambda \in [30, 1000]$) fitting Whisper audio embeddings to target text hidden states at layer $L$ on 280 paired utterances, followed by a 3-stage curriculum: Stage~1 (3 epochs synthetic clean + echo mixtures), Stage~2 (QA + duplex polish), and Stage~3 (real-human recorded duplex mixtures). Crucially, because the main dialogue agent also attaches a rank-16 LoRA adapter across 112 linear layers for duplex tool formatting, we implement zero-copy runtime toggling by setting \texttt{LoRALinear.scale = 0.0} during audio-injection passes ($<0.1$\,ms).
+\textbf{Speech-to-LLM Adapters and Native Voice Models.}
+End-to-end spoken dialogue models---Moshi~\cite{defossez2024moshi}, Mini-Omni~\cite{xie2024miniomni}, LLaMA-Omni~\cite{fang2024llamaomni}, Qwen2.5-Omni~\cite{xu2025qwen25omni}, Qwen3-Omni~\cite{xu2025qwen3omni}, PersonaPlex~\cite{roy2026personaplex}, and NemotronLabs VoiceChat~\cite{balam2026voicechat}---jointly model speech input, turn-taking, and speech output, but require heavy multi-GPU training. Simpler modular adapters such as SLAM-ASR~\cite{ma2024slamasr}, SALMONN~\cite{tang2024salmonn}, Qwen2-Audio~\cite{chu2024qwen2audio}, and Freeze-Omni~\cite{wang2024freezeomni} keep both the audio encoder (e.g., Whisper~\cite{radford2023whisper}) and the LLM frozen, training a lightweight projector at $L{=}0$ via gradient descent. We push this simplicity further: both models stay frozen \emph{and} 4-bit quantized, injection moves to an early-mid layer, and training reduces to a single closed-form linear solve.
 
-\subsection{Modular Hardware-AEC Full-Duplex System}
-Our production system separates acoustic echo removal from language reasoning while maintaining full-duplex user interaction in 3.28\,GB unified RAM:
+\textbf{Mid-Layer Fusion and Training-Free Alignment.}
+Two concurrent 2026 studies explore adjacent halves of this idea. \textsc{Overtone}~\cite{mi2026overtone} injects acoustic features into intermediate LLM layers for audio reasoning, using standard gradient training. \textsc{PORTAL}~\cite{groger2026portal} uses training-free optimal transport to align vision projectors at layer $L{=}0$. Our work combines \emph{zero-gradient linear alignment} with \emph{mid-layer speech injection}, exposes the contrasting layer behavior of hybrid DeltaNet~\cite{yang2025gdn} vs.\ pure-GQA transformers~\cite{yang2025qwen3,grattafiori2024llama3}, and deploys the resulting zero-ASR bridge inside a live full-duplex tool agent.
 
-\textbf{Native Swift \texttt{VoiceProcessingIO} Bridge.}
-While pure-NumPy PBFDAF software AEC~\cite{soo1990pbfdaf} achieved $+17.2$\,dB ERLE in offline calibration, live macOS PortAudio multi-turn sessions exhibited callback phase jitter causing echo-to-doubletalk drift ($\text{dtd} = 2.13\text{--}2.54$) even with frozen filter weights. We therefore built a lightweight native Swift subprocess (\texttt{vpio\_duplex.swift}, 82\,KB binary) wrapping \texttt{AVAudioEngine} with \texttt{setVoiceProcessingEnabled(true)} on both \texttt{inputNode} and \texttt{outputNode}. Crucially, enabling VPIO on macOS causes \texttt{inputNode.installTap(format: nil)} to expose a 9-channel 48\,kHz aggregate buffer (\texttt{ch=9}); routing this buffer through \texttt{AVAudioConverter} to 1-channel 16\,kHz silently outputs all zeros ($-120$\,dBFS). Extracting \texttt{floatChannelData[0]} directly and applying 3:1 boxcar decimation recovers clean hardware-AEC audio with a measured bare-MacBook residual echo floor of \textbf{$-68.3$\,dBFS} median (peak $-48.1$\,dBFS) versus $-66.2$\,dBFS quiet-room noise. The binary streams framed 16\,kHz PCM over stdin/stdout with a single-command \texttt{FLUSH\_PLAYBACK} interrupt for sub-20\,ms audio cutoff.
+\textbf{Full-Duplex Echo Cancellation and Tool Use.}
+Classical adaptive filters like PBFDAF~\cite{soo1990pbfdaf} remove linear echo well offline, but lose phase lock under consumer OS audio jitter. Recent 2026 papers explore unified front-end AEC/VAD LLMs (UAF~\cite{li2026uaf}), playback-aligned interruption context (PACE~\cite{wang2026pace}), and full-duplex tool-calling benchmarks (Full-Duplex-Bench-v3~\cite{lin2026fullduplexv3}). We provide a direct empirical contrast showing why kernel-level hardware AEC (\texttt{VoiceProcessingIO}) cleanly outperforms small mid-layer neural AEC on bare laptop speakers.
 
-\textbf{Unified MPS FP16 Whisper \& Semantic Gate.}
-Instead of running a separate CPU ASR process alongside PyTorch, a single \texttt{openai/whisper-small.en} FP16 instance on Apple MPS serves both verbatim transcription (81--115\,ms per utterance) and optional encoder probing, cutting total process RAM to 3.28\,GB (\texttt{RSS=1.17\,GB}, \texttt{MLX=2.11\,GB}). During assistant playback, any mic frame above an adaptive noise-floor VAD threshold triggers an 80\,ms transcription pass through a two-stage semantic gate: (1)~a \emph{current-turn self-echo guard} using playback-end monotonic timestamps and content-word overlap ($\ge 0.75$) against the assistant's active utterance, and (2)~a \emph{backchannel filter} recognizing short acknowledgments (\emph{``uh-huh''}, \emph{``mm-hmm''}, \emph{``yeah''}, \emph{``got it''}) so the assistant continues speaking undisturbed, while any substantive utterance immediately fires \texttt{FLUSH\_PLAYBACK}.
+\section{Method: Simple Closed-Form Mid-Layer Alignment}
 
-\textbf{Constant-Prompt BM25 Async Tooling \& MLX KV Caching.}
-To scale beyond a handful of hardcoded functions without bloating the system prompt, the LLM only ever sees four meta-commands: \texttt{get\_tools}, \texttt{get\_tool\_detail}, \texttt{execute}, and \texttt{cancel} (plus direct registered-tool fallback dispatch). An in-memory BM25~\cite{robertson2009bm25} index retrieves matching tool schemas on demand during \emph{silent meta-hops} (whose speech clauses are buffered until an \texttt{execute}/\texttt{cancel} or final answer emits, preventing double-speaking). Tool execution runs asynchronously on background threads with per-task cancellation and result coalescing, while a clause parser streams natural speech segments to \texttt{Kokoro-82M} TTS (respecting decimal numbers such as \texttt{2.75}). Finally, our MLX inference loop maintains a persistent \texttt{prompt\_cache} synchronized to \texttt{cache[0].offset} via \texttt{trim\_prompt\_cache}, reusing the full system prompt and prior dialogue prefix across turns.
+Our entire speech-to-LLM bridge takes four straightforward steps and zero backpropagation.
+
+\subsection{Step 1: Pool Active Whisper Encoder Frames}
+Given a 16\,kHz audio clip, we delete Whisper's autoregressive text decoder~\cite{radford2023whisper} and run only its bidirectional audio encoder (50 frames/sec). A simple energy threshold trims leading and trailing silence, leaving $T_{\text{act}}$ active speech frames. We test two frame features:
+\begin{itemize}
+    \item \textbf{Last-layer (\texttt{1280-d}):} Just the final encoder layer $H_{\text{last}}$ (e.g., layer 32 of \texttt{whisper-large-v3-turbo}).
+    \item \textbf{Mid+window (\texttt{5120-d}):} Concatenating one mid-encoder layer (layer 24 in 32L \texttt{turbo}; layer 8 in 12L \texttt{small.en}) with a 3-frame local window of the final layer, $[H_{\text{mid}}(t), H_{\text{last}}(t{-}1), H_{\text{last}}(t), H_{\text{last}}(t{+}1)]$, giving 4$\times$ the width to capture phonetic detail and neighboring context.
+\end{itemize}
+Without any CTC aligner, we split the $T_{\text{act}}$ active frames into $K$ equal-length bins and average each bin into one vector ($X_{\text{utt}} \in \mathbb{R}^{K \times d_{\text{in}}}$). During fitting on a paired audio-text clip, $K$ equals the exact number of LLM tokens in the transcript, and we record the frozen LLM's text hidden states $Y_{\text{utt}}^{(L)} \in \mathbb{R}^{K \times d_{\text{llm}}}$ right after layer $L$. At inference time (when text is unknown), we pick $K = \max(3, \mathrm{round}(T_{\text{act}} / \mathrm{fpt}))$ using a fixed frames-per-token rate ($\mathrm{fpt}$).
+
+\subsection{Step 2: Solve One Linear Equation (Streaming)}
+Stacking $M$ aligned token rows across $N$ utterances gives input matrix $X$ and target hidden-state matrix $Y$. After subtracting their column means ($X_c = X - \mu_x$, $Y_c = Y - \mu_y$), Ridge regression~\cite{hoerl1970ridge} yields a single exact weight matrix:
+\begin{equation}
+W_{\lambda} = \left(X_c^\top X_c + \lambda I\right)^{-1} X_c^\top Y_c \in \mathbb{R}^{d_{\text{in}} \times d_{\text{llm}}}.
+\label{eq:ridge}
+\end{equation}
+At test time, we compute $\hat{Y} = \mu_y + (X - \mu_x) W_{\lambda}$ in a few milliseconds and overwrite the user token span inside the frozen LLM right after layer $L$. We pick $\lambda \in \{10, 30, 100, 300, 1000, 3000, 10^4\}$ by held-out validation cosine similarity.
+
+To scale past 10,000 utterances ($M{=}238{,}085$ rows) on a laptop without holding huge raw matrices in RAM, we accumulate four compact FP64 running sums in 256-utterance chunks:
+\begin{equation}
+\begin{aligned}
+S_{xx} &= \textstyle\sum_b X_b^\top X_b, & S_{xy} &= \textstyle\sum_b X_b^\top Y_b, \\
+s_x &= \textstyle\sum_b \mathbf{1}^\top X_b, & s_y &= \textstyle\sum_b \mathbf{1}^\top Y_b.
+\end{aligned}
+\label{eq:gram}
+\end{equation}
+This uses only $\sim$320\,MB of RAM for 5120-d features, runs $2.45\times$ faster than per-utterance accumulation, and gives exact centered matrices $X_c^\top X_c = S_{xx} - \frac{1}{M} s_x^\top s_x$ and $X_c^\top Y_c = S_{xy} - \frac{1}{M} s_x^\top s_y$. Better yet, because sums are additive, we can subtract a subset algebraically ($S_{\text{libri}} = S_{\text{all}} - S_{\text{tts}}$) and solve a pure LibriSpeech zero-TTS matrix in $<1$\,s with zero re-encoding.
+
+\subsection{Step 3: Fix Ridge Shrinkage With Simple Rescaling}
+Ridge regularization pulls predicted vectors slightly toward the mean ($\|\hat{y}\|_2 < \|y\|_2$), which weakens downstream attention scores in a frozen LLM. We test four zero-gradient rescalers computed strictly from training statistics: \texttt{raw} (no scaling), \texttt{l2\_norm} (rescale each vector to match the average target $L_2$ norm), \texttt{per\_dim\_std} (match each feature channel's standard deviation), and \texttt{coral\_pca} (covariance whitening/re-coloring). Simple \texttt{l2\_norm} or \texttt{per\_dim\_std} recovers almost all of the gain.
+
+\subsection{Step 4 (Optional): Frozen Ridge + Residual MLP}
+To test whether nonlinear training helps on top of Ridge, we freeze $W_{\lambda}$ and add a small zero-initialized 2-layer MLP residual:
+\begin{equation}
+\hat{y}(x) = \mu_y + (x{-}\mu_x) W_{\lambda}^{\text{frz}} + W_2\,\mathrm{GELU}\!\left(\mathrm{LN}(x)W_1{+}b_1\right).
+\label{eq:resmlp}
+\end{equation}
+Because $W_2$ starts at zero, Epoch~0 matches exact closed-form Ridge, and short AdamW training refines only the nonlinear residual without breaking the linear semantic alignment.
+
+\section{Live Hands-Free Voice Agent \& Hardware AEC}
+
+\subsection{Why Echo Cancellation Belongs in Hardware}
+To run hands-free over bare laptop speakers (no headset), the agent must ignore its own loudspeaker voice while immediately stopping when the human speaks (barge-in). Before building our live Ridge agent, we tested whether a small mid-layer neural network could learn echo cancellation inside the LLM itself.
+
+We trained \emph{Path~B}, a $6.9\text{M}$-parameter dual-stream cross-attention projector (microphone + speaker reference $\to$ 16 slots at $L{=}4$ of 4-bit \texttt{Qwen3-4B}), using a 3-stage curriculum to emit turn-control tokens (\texttt{[WAIT]}, \texttt{[CONTINUE]}, \texttt{[STOP]}). On in-distribution validation, Path~B reached \textbf{100\% (15/15)} unseen-speaker barge-in stopping.
+
+Under real bare-laptop acoustics (held-out LibriSpeech speakers convolved with a 145\,ms MacBook room impulse response), however, two hard failures appeared (Table~\ref{tab:snr}):
+\begin{itemize}
+    \item \textbf{Room-IR collapse:} Barge-in recall dropped from 100\% to \textbf{0\% (0/60)} across the bare-speaker $-3\text{ to }+3$\,dB SNR range (20 trials per SNR level).
+    \item \textbf{LoRA interference:} Leaving a rank-16 dialogue LoRA~\cite{hu2022lora} active shifted the $L{=}4$ subspace and drove pure-echo false stops from \textbf{0\% to 100\% (30/30)}.
+\end{itemize}
+Software PBFDAF~\cite{soo1990pbfdaf} also drifted under macOS PortAudio callback jitter.
+
+The clean engineering fix is separation of concerns: let macOS kernel DSP cancel the speaker echo, and keep the LLM \emph{100\% frozen with zero LoRA weights}. We wrote an 82\,KB Swift helper (\texttt{vpio\_duplex.swift}) using Apple's \texttt{AVAudioEngine} with \texttt{VoiceProcessingIO} (VPIO) enabled on both mic and speaker. One crucial macOS gotcha: enabling VPIO on both nodes produces a 9-channel 48\,kHz input tap (\texttt{ch=9}) whose standard \texttt{AVAudioConverter} downmix silently outputs $-120$\,dBFS zeros. Reading \texttt{floatChannelData[0]} directly with 3:1 boxcar decimation fixes the bug, yielding a \textbf{$-68.3$\,dBFS} bare-MacBook echo floor (vs.\ $-66.2$\,dBFS quiet room) and $<20$\,ms hardware playback mute via a \texttt{FLUSH\_PLAYBACK} pipe command.
+
+\subsection{Live Zero-ASR Tool-Using Agent (3.45\,GB RAM)}
+Our live hands-free agent (\texttt{live\_ridge\_duplex.py}, Figure~\ref{fig:arch}a) runs on a 24\,GB Apple Silicon Mac in \textbf{3.45\,GB} unified RAM (1.08\,GB host RSS + 2.37\,GB MLX 4-bit \texttt{Qwen3.5-4B}):
+\begin{enumerate}[leftmargin=1.3em,itemsep=1.5pt,topsep=2pt]
+    \item \textbf{Hardware AEC \& Barge-In:} Apple VPIO feeds echo-free 16\,kHz audio to an adaptive VAD that cuts off TTS after 160\,ms of human speech.
+    \item \textbf{Encoder-Only $L{=}3$ Injection:} The frozen \texttt{whisper-large-v3-turbo} encoder runs with \texttt{del model.decoder}. Active speech is trimmed tightly (40\,ms pad), pooled at conversational $\mathrm{fpt}{=}12.0$, projected via the closed-form 5120-d \texttt{l2\_norm} Ridge matrix ($0.4\text{--}7.8$\,ms), and injected at $L{=}3$ of frozen 4-bit \texttt{Qwen3.5-4B}. Each turn uses a \emph{clean position-matched single-turn frame} (passing prior tool summaries as brief text) rather than stacking raw audio spans across turns.
+    \item \textbf{Native \texttt{<tool\_call>} Async Tools \& TTS:} Frozen \texttt{Qwen3.5-4B} either answers directly or emits its native \texttt{<tool\_call>\{...\}</tool\_call>} JSON on token~\#1. Background workers run live tools (\texttt{check\_weather}, \texttt{get\_time}, \texttt{web\_search}, \texttt{wiki\_summary}, \texttt{set\_timer}, \texttt{save\_note}, \texttt{read\_notes}, \texttt{system\_status}, \texttt{find\_loads}, \texttt{cancel}). Fast tools ($<160$\,ms, e.g., clock) skip filler acknowledgments; slower web tools speak a brief waiting phrase while running concurrently, then stream results via 24\,kHz \texttt{Kokoro-82M} TTS.
+\end{enumerate}
 
 \section{Experiments and Results}
 
-\subsection{Mid-Layer Audio Injection Depth Sweep}
-Before training Path~B, we ran a controlled Ridge regression sweep ($N_{\text{fit}}{=}280$ paired utterances) injecting $K$ continuous audio slots into frozen 4-bit \texttt{Qwen3-4B} at layers $L \in \{0, 4, 6, 8, 10, 28\}$, evaluated on 30 spoken factual QA prompts and 10 spoken agent-intent commands.
+\subsection{Datasets, Benchmarks, and Statistical Scope}
+\textbf{Fitting Data (Zero Test Overlap).}
+Our default $N{=}3{,}480$ split combines 3,200 human read-speech utterances from LibriSpeech~\cite{panayotov2015librispeech} (\texttt{train-clean-100}) with 280 synthetic assistant-style TTS utterances (zero overlap with held-out test prompts). Our scaled $N{=}11{,}207$ streaming run expands to 10,927 LibriSpeech utterances across 325 human speakers ($238{,}085$ token rows) plus the same 280 TTS clips. To rule out any synthetic-data leakage, we also evaluate \textbf{Pure LibriSpeech ($N{=}10{,}927$)}: 100\% human audiobooks, zero TTS, and zero question prompts.
+
+\textbf{Held-Out Benchmarks (Greedy, Zero ASR).}
+All evaluations use greedy decoding on three held-out speech sets with zero speaker or prompt overlap against fitting data:
+\begin{itemize}
+    \item \textbf{Spoken Factual QA ($N{=}30$):} Short spoken knowledge questions (capitals, arithmetic, science), graded on semantic answer match (text oracle: 93.3--100.0\%; 1 item $= 3.3$\,pp).
+    \item \textbf{Spoken Agent Intent ($N{=}10$):} Spoken assistant commands (weather, timer, freight loads, reminders), graded on correct action/intent routing (1 item $= 10.0$\,pp).
+    \item \textbf{Unseen-Speaker Verbatim Copy ($N{=}30$):} Held-out LibriSpeech \texttt{dev-clean} clips from unseen speakers, prompted with \emph{``Repeat the exact words you hear:''} and scored by Word F1 (WF1), Char F1 (CF1), and sequence Word Accuracy (WAcc).
+\end{itemize}
+Every model includes a \textbf{Shuffled Control} (randomly permuting audio frames across clips at test time) to confirm that scores come from genuine speech alignment rather than language priors. Because $N{=}30$ QA has 3.3\,pp per-item granularity, we focus on large, statistically decisive shifts (e.g., $L{=}3$ Ridge 23/30 = 76.7\% [95\% Wilson CI: 59.1--88.2\%] vs.\ $L{=}0$ Ridge 2/30 = 6.7\% [1.8--21.3\%], Fisher exact $p{=}3.5{\times}10^{-8}$) rather than minor 1--2 item fluctuations.
+
+\subsection{Finding 1: The $L{=}0 \to \text{Mid-}L$ Phase Transition}
 
 \begin{table}[t]
 \centering
-\caption{Zero-gradient Ridge audio-to-LLM injection sweep across layers $L$ and slot counts $K$ on frozen 4-bit \texttt{Qwen3-4B} ($N{=}30$ QA, $N{=}10$ intent). Early-mid injection ($L{=}4\text{--}6$) strictly outperforms both embedding ($L{=}0$) and late ($L{=}28$) injection.}
-\label{tab:ridge}
+\caption{Zero-gradient closed-form Ridge across layers $L$, shrinkage calibrators, and four frozen 4-bit LLMs. Every model jumps sharply from $L{=}0$ to early-mid layers, while all shuffled controls score 0.0\% QA.}
+\label{tab:layers}
 \resizebox{\columnwidth}{!}{%
-\begin{tabular}{@{}lcccc@{}}
+\begin{tabular}{@{}llccccc@{}}
 \toprule
-\textbf{Configuration} & \textbf{$K$} & \textbf{Cos.} & \textbf{QA (\%)} & \textbf{Intent (\%)} \\
+\textbf{Frozen 4-bit LLM} & \textbf{Layer / Config} & \textbf{Cos.} & \textbf{QA} & \textbf{Int.} & \textbf{WF1} & \textbf{WAcc} \\
 \midrule
-Text Oracle (full text) & --- & --- & 96.7 (29/30) & 100.0 (10/10) \\
-Patched Text Oracle ($L{=}6$) & 8 & --- & 90.0 (27/30) & 100.0 (10/10) \\
+\multicolumn{7}{@{}l}{\textit{Part A: Layer Depth \& Shrinkage (\texttt{whisper-small.en}, $N{=}3{,}480$, 3072-d)}} \\
+\texttt{Qwen3.5-4B} (32L, Hyb) & $L{=}0$ (Emb, \texttt{l2}) & 0.444 & 3.3 & 0.0 & 16.5 & 6.7 \\
+\texttt{Qwen3.5-4B} (32L, Hyb) & $L{=}2$ (LIN, \texttt{l2}) & 0.839 & 36.7 & 20.0 & 44.3 & 33.3 \\
+\texttt{Qwen3.5-4B} (32L, Hyb) & $L{=}3$ (1st FA, \texttt{raw}) & 0.683 & 43.3 & 50.0 & 50.4 & 40.9 \\
+\texttt{Qwen3.5-4B} (32L, Hyb) & $L{=}3$ (1st FA, \texttt{l2}) & 0.683 & 46.7 & 60.0 & \textbf{63.4} & \textbf{55.6} \\
+\texttt{Qwen3.5-4B} (32L, Hyb) & $L{=}3$ (1st FA, \texttt{per\_dim}) & 0.683 & \textbf{53.3} & \textbf{60.0} & 57.9 & 48.4 \\
+\texttt{Qwen3.5-4B} (32L, Hyb) & $L{=}3$ (1st FA, \texttt{coral}) & 0.683 & 43.3 & 50.0 & 62.7 & 55.5 \\
+\texttt{Qwen3.5-4B} (32L, Hyb) & Shuffled ($L{=}3$) & --- & 0.0 & --- & 6.7 & --- \\
 \midrule
-Ridge Audio $\to L{=}0$ (emb) & 8 & 0.309 & 6.7 (2/30) & 10.0 (1/10) \\
-\textbf{Ridge Audio $\to L{=}4$ (norm)} & \textbf{8} & \textbf{0.658} & \textbf{16.7 (5/30)} & \textbf{40.0 (4/10)} \\
-\textbf{Ridge Audio $\to L{=}6$ (norm)} & \textbf{4} & \textbf{0.819} & \textbf{13.3 (4/30)} & \textbf{50.0 (5/10)} \\
-Ridge Audio $\to L{=}6$ (norm) & 8 & 0.725 & 13.3 (4/30) & 30.0 (3/10) \\
-Ridge Audio $\to L{=}6$ (1 slot) & 1 & 0.925 & 3.3 (1/30) & 20.0 (2/10) \\
-Ridge Audio $\to L{=}8$ (norm) & 8 & 0.667 & 6.7 (2/30) & 30.0 (3/10) \\
-Ridge Audio $\to L{=}10$ & 8 & 0.629 & 6.7 (2/30) & 30.0 (3/10) \\
-Ridge Audio $\to L{=}28$ & 8 & 0.752 & 0.0 (0/30) & 0.0 (0/10) \\
-Shuffled Control ($L{=}6$) & 8 & 0.728 & 0.0 (0/30) & 0.0 (0/10) \\
+\texttt{Qwen3-4B} (36L, GQA) & $L{=}0$ (Emb, \texttt{l2}) & 0.411 & 20.0 & 10.0 & 43.9 & 30.1 \\
+\texttt{Qwen3-4B} (36L, GQA) & $L{=}4$ (GQA, \texttt{l2}) & 0.667 & 20.0 & 20.0 & 55.8 & 40.5 \\
+\texttt{Qwen3-4B} (36L, GQA) & $L{=}6$ (GQA, \texttt{l2}) & 0.702 & \textbf{33.3} & \textbf{30.0} & \textbf{61.6} & \textbf{48.9} \\
+\texttt{Qwen3-4B} (36L, GQA) & Shuffled ($L{=}6$) & --- & 0.0 & --- & 6.4 & --- \\
+\midrule
+\multicolumn{7}{@{}l}{\textit{Part B: Cross-Size \& Cross-Family (\texttt{whisper-turbo} 1280-d, $N{=}3{,}480$)}} \\
+\texttt{Qwen3.5-2B} (24L, Hyb) & $L{=}0$ (Emb, \texttt{l2}) & 0.429 & 6.7 & 10.0 & 20.5 & 9.8 \\
+\texttt{Qwen3.5-2B} (24L, Hyb) & $L{=}2$ (LIN, \texttt{l2}) & 0.658 & 30.0 & 10.0 & 33.7 & 21.6 \\
+\texttt{Qwen3.5-2B} (24L, Hyb) & $L{=}3$ (1st FA, \texttt{l2}) & 0.694 & 36.7 & 20.0 & 38.4 & 21.7 \\
+\texttt{Qwen3.5-2B} (24L, Hyb) & $L{=}4$ (LIN, \texttt{l2}) & 0.665 & 30.0 & 30.0 & 45.9 & 33.0 \\
+\texttt{Qwen3.5-2B} (24L, Hyb) & \textbf{$L{=}4$ (LIN, \texttt{per\_dim})} & 0.665 & \textbf{53.3} & \textbf{30.0} & \textbf{53.4} & \textbf{40.5} \\
+\texttt{Qwen3.5-2B} (24L, Hyb) & $L{=}7$ (2nd FA, \texttt{l2}) & 0.751 & 20.0 & 30.0 & 25.5 & 16.8 \\
+\texttt{Qwen3.5-2B} (24L, Hyb) & Shuffled ($L{=}4$) & 0.665 & 0.0 & 10.0 & 7.6 & 1.5 \\
+\midrule
+\texttt{Llama-3.2-3B} (28L, GQA) & $L{=}0$ (Emb, \texttt{l2}) & 0.416 & 23.3 & 10.0 & 35.6 & 21.3 \\
+\texttt{Llama-3.2-3B} (28L, GQA) & $L{=}4$ (GQA, \texttt{l2}) & 0.545 & 43.3 & 60.0 & 20.5 & 11.8 \\
+\texttt{Llama-3.2-3B} (28L, GQA) & $L{=}6$ (GQA, \texttt{l2}) & 0.554 & 36.7 & 80.0 & 46.0 & 38.9 \\
+\texttt{Llama-3.2-3B} (28L, GQA) & $L{=}8$ (GQA, \texttt{l2}) & 0.567 & 53.3 & 60.0 & 62.5 & 52.1 \\
+\texttt{Llama-3.2-3B} (28L, GQA) & \textbf{$L{=}8$ (GQA, \texttt{per\_dim})} & 0.567 & \textbf{53.3} & \textbf{100.0} & \textbf{69.5} & \textbf{60.8} \\
+\texttt{Llama-3.2-3B} (28L, GQA) & Shuffled ($L{=}8$) & 0.567 & 0.0 & 10.0 & 6.6 & 0.8 \\
 \bottomrule
-\end{tabular}}
+\end{tabular}%
+}
 \end{table}
 
-As shown in Table~\ref{tab:ridge} and Figure~\ref{fig:system}(a), three structural findings emerge: (1)~the Patched Text Oracle at $L{=}6, K{=}8$ retains 90.0\% QA and 100\% intent accuracy, proving that just 8 mid-layer vectors carry nearly full semantic fidelity when aligned; (2)~linear Ridge projection peaks sharply at $L{=}4\text{--}6$ (16.7\% QA at $L{=}4$, 50.0\% intent at $L{=}6$), whereas $L{=}0$ (6.7\% QA) and post-reasoning $L{=}28$ (0\% QA) fail; and (3)~high cosine similarity alone is deceptive—$L{=}6, K{=}1$ achieves $\cos{=}0.925$ yet collapses to 3.3\% QA because a single slot regresses toward the dataset mean.
+Table~\ref{tab:layers} shows the same clean pattern across all four frozen 4-bit models:
+\begin{itemize}
+    \item \textbf{Why $L{=}0$ fails:} At layer~0, token embeddings are nearly orthogonal discrete IDs ($\cos{=}0.41\text{--}0.44$), so a linear map scores only 3.3--23.3\% QA. A few layers deeper, contextual mixing smooths hidden states into a shared semantic geometry ($\cos{=}0.57\text{--}0.70$), lifting QA by $+30\text{ to }+70$\,pp while every shuffled control stays at 0.0\% QA.
+    \item \textbf{Hybrid vs.\ Pure-GQA depth rule:} Hybrid \texttt{Qwen3.5} models mix 3 linear Gated DeltaNet layers (\texttt{LIN}) per 1 full-attention layer (\texttt{FA}, starting at $L{=}3$). They peak right around that first full-attention layer ($L{=}3$ in 4B; $L{=}3\text{--}4$ in 2B, dropping sharply by $L{=}7$). Pure-GQA models peak deeper (17--29\% depth): $L{=}6$ in 36L \texttt{Qwen3-4B} and $L{=}8$ in 28L \texttt{Llama-3.2-3B}, where \texttt{Llama-3.2-3B} hits \textbf{100.0\% (10/10) spoken intent} and \textbf{69.5\% WF1} with zero gradients.
+    \item \textbf{Simple rescaling wins:} Adding \texttt{l2\_norm} or \texttt{per\_dim\_std} adds $+10\text{ to }+13$\,pp WF1 over \texttt{raw} Ridge at zero cost; complex \texttt{coral\_pca} whitening adds nothing extra.
+\end{itemize}
 
-Starting from $L{=}4$ Ridge warm-start (0/30 QA, 0/6 barge-in), our 3-stage Path~B cross-attention curriculum rapidly improved in-distribution performance: Stage~1 reached 86.2\% clean / 74.9\% echo token F1, 25/25 neural-AEC \texttt{[WAIT]}, 12/12 backchannel \texttt{[CONTINUE]}, and 6/6 barge-in \texttt{[STOP]}; Stage~2 lifted held-out spoken QA to 20/30 (66.7\%); and Stage~3 (real-human duplex mixtures) achieved \textbf{21/30 (70.0\%)} held-out QA, 8/10 intent, \textbf{20/20 (100\%)} unseen real-human duplex replies, and \textbf{15/15 (100\%)} unseen real-human echo stops.
-
-\subsection{The Sim-to-Real Barge-In SNR Cliff \& LoRA Interference}
-To test whether Path~B's 100\% in-distribution validation holds under realistic laptop speaker acoustics, we built an automated benchmark (\texttt{eval\_snr\_cliff.py}) over 20 unseen LibriSpeech~\cite{panayotov2015librispeech} utterances from 6 held-out speakers never seen during Path~B training. Each utterance is mixed with far-end Kokoro TTS playback convolved through a measured 145\,ms MacBook room impulse response (matching our live 2.4\,s rolling window) across 7 near-end user-to-echo SNRs: $\{-3, 0, +3, +6, +9, +12, +15\}$\,dB ($N{=}20$/SNR, 140 barge-in trials), plus $N{=}30$ pure-echo trials and $N{=}20$ backchannel trials at $+3$\,dB.
+\subsection{Finding 2: Encoder Capacity \& Pure-Audiobook Scaling}
 
 \begin{figure*}[t]
     \centering
-    \includegraphics[width=\textwidth]{figures/fig2_snr_cliff.pdf}
-    \caption{\textbf{Sim-to-Real Barge-In Cliff and Text-LoRA Interference} across 6 unseen LibriSpeech speakers under a 145\,ms MacBook room IR ($N{=}20$/SNR, $N{=}30$ pure echo, $N{=}20$ backchannels at $+3$\,dB). \textbf{(a)}~Path~B ($L{=}4$, base) drops from 100\% in-distribution validation to 0\% recall across the entire $-3\text{ to }+3$\,dB bare-speaker zone, while AEC + semantic gating holds 100\% across all SNRs. \textbf{(b)}~Leaving text-only LoRA active during $L{=}4$ audio injection drives pure-echo FPR from 0\% to 100\% (30/30).}
+    \includegraphics[width=\textwidth]{figures/fig2_scaling_and_arch.pdf}
+    \caption{\textbf{(a)}~Upgrading the frozen Whisper encoder (\texttt{base.en} $\to$ \texttt{small.en} $\to$ \texttt{large-v3-turbo}) drives huge zero-gradient gains (+40.0\,pp QA, +20.1\,pp WF1). \textbf{(b--c)}~Streaming Gram scaling up to $N{=}11{,}207$ utterances (325 speakers) plus Pure-LibriSpeech zero-TTS subtraction ($N{=}10{,}927$, red stars): Hybrid \texttt{Qwen3.5-4B} ($L{=}3$) leads semantic QA (\textbf{76.7\%} / \textbf{73.3\%} zero-TTS), whereas Pure-GQA \texttt{Qwen3-4B} ($L{=}6$) leads exact-word copying (\textbf{80.0\% WF1} zero-TTS).}
+    \label{fig:scaling}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{Frozen Whisper encoder scaling ($N{=}3{,}480$) and streaming Gram data scaling up to $N{=}11{,}207$ (325 speakers, 238,085 token rows). Every row is a single exact configuration; Pure LibriSpeech uses zero TTS and zero QA prompts.}
+\label{tab:scaling}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+\textbf{Encoder / LLM Config} & \textbf{$N$} & \textbf{Feat / Cal.} & \textbf{QA} & \textbf{Int.} & \textbf{WF1} & \textbf{WAcc} \\
+\midrule
+\multicolumn{7}{@{}l}{\textit{Part A: Frozen Encoder Scaling (\texttt{Qwen3.5-4B} $L{=}3$, $N{=}3{,}480$)}} \\
+\texttt{whisper-base.en} (20M) & 3,480 & 2048d \texttt{per\_dim} & 36.7 & 50.0 & 47.9 & --- \\
+\texttt{whisper-base.en} (20M) & 3,480 & 512d \texttt{l2} & 33.3 & --- & 51.1 & --- \\
+\texttt{whisper-small.en} (88M) & 3,480 & 3072d \texttt{per\_dim} & 53.3 & 60.0 & 57.9 & 48.4 \\
+\texttt{whisper-small.en} (88M) & 3,480 & 3072d \texttt{l2} & 46.7 & 60.0 & 63.4 & 55.6 \\
+\texttt{whisper-turbo} (637M) & 3,480 & 1280d \texttt{l2} & \textbf{76.7} & 50.0 & 65.2 & 56.2 \\
+\texttt{whisper-turbo} (637M) & 3,480 & 5120d \texttt{l2} & 73.3 & 50.0 & \textbf{71.1} & \textbf{63.5} \\
+\texttt{whisper-turbo} (637M) & 3,480 & 5120d \texttt{per\_dim} & 63.3 & \textbf{70.0} & 68.4 & 60.1 \\
+\midrule
+\multicolumn{7}{@{}l}{\textit{Part B: Data Scaling (\texttt{whisper-turbo} $\to$ Hybrid \texttt{Qwen3.5-4B} $L{=}3$)}} \\
+\texttt{Qwen3.5-4B} ($L{=}3$) & 7,000 & 5120d \texttt{l2} & 66.7 & 50.0 & 72.2 & 64.1 \\
+\texttt{Qwen3.5-4B} ($L{=}3$) & 10,500 & 1280d \texttt{l2} & 73.3 & 50.0 & 68.1 & 60.3 \\
+\texttt{Qwen3.5-4B} ($L{=}3$) & 10,500 & 5120d \texttt{l2} & 70.0 & 50.0 & 71.2 & 62.7 \\
+\texttt{Qwen3.5-4B} ($L{=}3$) & 10,500 & 5120d \texttt{per\_dim} & 63.3 & \textbf{70.0} & 71.2 & 64.4 \\
+\texttt{Qwen3.5-4B} ($L{=}3$) & 11,207 & 1280d \texttt{l2} & 73.3 & 50.0 & 69.7 & 61.1 \\
+\texttt{Qwen3.5-4B} ($L{=}3$) & 11,207 & 5120d \texttt{per\_dim} & 63.3 & 60.0 & \textbf{72.3} & \textbf{65.8} \\
+\textbf{Pure LibriSpeech (0 TTS)} & \textbf{10,927} & \textbf{1280d \texttt{l2}} & \textbf{73.3} & 50.0 & 69.7 & 60.8 \\
+\textbf{Pure LibriSpeech (0 TTS)} & \textbf{10,927} & \textbf{5120d \texttt{per\_dim}} & 56.7 & \textbf{70.0} & 72.2 & 65.1 \\
+\midrule
+\multicolumn{7}{@{}l}{\textit{Part C: Data Scaling (\texttt{whisper-turbo} $\to$ Pure-GQA \texttt{Qwen3-4B} $L{=}6$)}} \\
+\texttt{Qwen3-4B} ($L{=}6$) & 3,480 & 5120d \texttt{per\_dim} & 46.7 & \textbf{70.0} & 73.4 & 64.6 \\
+\texttt{Qwen3-4B} ($L{=}6$) & 7,000 & 5120d \texttt{per\_dim} & 53.3 & 50.0 & 76.7 & 69.0 \\
+\texttt{Qwen3-4B} ($L{=}6$) & 10,500 & 5120d \texttt{per\_dim} & \textbf{63.3} & 60.0 & 77.8 & 69.3 \\
+\texttt{Qwen3-4B} ($L{=}6$) & 11,207 & 5120d \texttt{per\_dim} & 56.7 & 60.0 & 79.4 & 71.1 \\
+\textbf{Pure LibriSpeech (0 TTS)} & \textbf{10,927} & \textbf{5120d \texttt{per\_dim}} & 60.0 & 60.0 & \textbf{80.0} & \textbf{72.6} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Figure~\ref{fig:scaling} and Table~\ref{tab:scaling} reveal three clean scaling behaviors:
+\begin{itemize}
+    \item \textbf{Encoder quality is the biggest lever:} Keeping $N{=}3{,}480$ fixed and upgrading the frozen Whisper encoder from \texttt{base.en} (20M) $\to$ \texttt{small.en} (88M) $\to$ \texttt{large-v3-turbo} (637M) raises zero-gradient QA by \textbf{+40.0\,pp} (36.7\% $\to$ 76.7\%) and unseen-speaker WF1 by \textbf{+20.1\,pp} (51.0\% $\to$ 71.1\%).
+    \item \textbf{Pure audiobooks generalize directly to QA:} Subtracting all 280 TTS clips leaves 10,927 pure LibriSpeech audiobook utterances (zero questions, zero commands), yet still achieves \textbf{73.3\% spoken QA} on \texttt{Qwen3.5-4B} ($p{=}8.3{\times}10^{-10}$ vs.\ shuffled) and our highest verbatim score overall: \textbf{80.0\% WF1} (72.6\% WAcc) on \texttt{Qwen3-4B}.
+    \item \textbf{Clear architecture trade-off:} Hybrid \texttt{Qwen3.5-4B} ($L{=}3$) consistently wins semantic QA (66.7--76.7\% vs.\ 46.7--63.3\%) while plateauing around 72\% WF1. Pure-GQA \texttt{Qwen3-4B} ($L{=}6$) climbs steadily with more speakers from 73.4\% to \textbf{80.0\% WF1}, because full attention across all 30 remaining layers preserves exact word copying.
+\end{itemize}
+
+\subsection{Finding 3: Depth Beats Nonlinearity (Ridge vs.\ MLP)}
+\label{sec:mlp}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig3_ridge_vs_mlp.pdf}
+    \caption{\textbf{(a)}~Same $N{=}3{,}480$ \texttt{whisper-turbo} ($1280$-d) $\to$ \texttt{Qwen3.5-4B} cache: a 2.42\,s zero-gradient $L{=}3$ Ridge matrix beats a 30-epoch $L{=}0$ 2-layer MLP by \textbf{+66.7\,pp QA} and matches 30-epoch $L{=}3$ gradient training on QA. \textbf{(b)}~Freezing $W_{\text{ridge}}$ under a zero-init residual MLP beats random MLP training by \textbf{+56.7\,pp QA at Epoch~3} (5.2\,s total).}
+    \label{fig:mlp}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{Closed-form Ridge vs.\ gradient projectors on identical cached features ($N{=}3{,}480$, $1280$-d $\to$ \texttt{Qwen3.5-4B}, AdamW). All numbers verified directly against saved logs.}
+\label{tab:mlp}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Method (Layer, Params)} & \textbf{Ep.} & \textbf{Time} & \textbf{Cos.} & \textbf{QA} & \textbf{Int.} & \textbf{WF1} \\
+\midrule
+$L{=}0$ Closed-Form Ridge (3.3M) & 0 & 3.23\,s & 0.4339 & 6.7 & 0.0 & 19.9 \\
+$L{=}0$ 2-Layer MLP (9.8M) & 30 & 30.78\,s & 0.4489 & 10.0 & 10.0 & 33.4 \\
+\midrule
+\textbf{$L{=}3$ Closed-Form Ridge (3.3M)} & \textbf{0} & \textbf{2.42\,s} & 0.6836 & \textbf{76.7} & 50.0 & 63.7 \\
+$L{=}3$ Gradient Linear (3.3M) & 30 & 13.96\,s & 0.6774 & 73.3 & 50.0 & 66.4 \\
+$L{=}3$ Random MLP (9.8M, \texttt{l2}) & 3 & 3.07\,s & 0.5924 & 20.0 & 0.0 & 20.7 \\
+$L{=}3$ Random MLP (9.8M, \texttt{l2}) & 30 & 30.22\,s & 0.6869 & 66.7 & 50.0 & 68.9 \\
+$L{=}3$ Random MLP (MSE-only) & 30 & 25.94\,s & 0.6864 & 70.0 & 50.0 & 66.6 \\
+\midrule
+\textbf{$L{=}3$ Frozen Ridge + ResMLP} & \textbf{3} & \textbf{5.19\,s} & 0.6734 & \textbf{76.7} & 50.0 & 67.9 \\
+\textbf{$L{=}3$ Frozen Ridge + ResMLP} & \textbf{30} & 30.19\,s & 0.6843 & 66.7 & \textbf{60.0} & \textbf{69.6} \\
+$L{=}3$ Unfrozen Ridge + ResMLP & 30 & 34.41\,s & 0.6793 & 53.3 & 50.0 & 67.8 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Table~\ref{tab:mlp} and Figure~\ref{fig:mlp} settle a natural question: \emph{is an MLP much better than Ridge?}
+\begin{itemize}
+    \item \textbf{Choosing $L{=}3$ matters far more than adding layers to the projector:} A 30-epoch $L{=}0$ MLP (9.8M params) gets only 10.0\% QA; a 2.42\,s linear matrix at $L{=}3$ jumps to \textbf{76.7\% QA} ($p{=}2.4{\times}10^{-7}$).
+    \item \textbf{The $L{=}3$ map is nearly linear:} At $L{=}3$, 30 epochs of MLP training improves cosine similarity by only $+0.0033$ (0.6869 vs.\ 0.6836), gaining $+5.2$\,pp WF1 at the cost of $-10.0$\,pp QA.
+    \item \textbf{Freeze Ridge when warm-starting:} Freezing $W_{\text{ridge}}$ under a zero-init residual MLP hits \textbf{76.7\% QA} and 67.9\% WF1 in just 3 epochs (5.19\,s total, \textbf{+56.7\,pp QA} over Random MLP at Epoch~3, $p{=}2.3{\times}10^{-5}$), and reaches \textbf{69.6\% WF1} at Epoch~30. Unfreezing $W_{\text{ridge}}$ drops QA to 53.3\%, showing that the closed-form solution protects semantic geometry from overfitting.
+\end{itemize}
+
+\subsection{Finding 4: Noise Robustness vs.\ Bare-Speaker Echo}
+\label{sec:snr}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig4_snr_and_duplex.pdf}
+    \caption{\textbf{(a)}~Ambient $1/f$ pink-noise stress test ($N{=}10{,}500$ clean-only $L{=}3$ Ridge vs.\ full \texttt{Whisper-turbo} ASR cascade): Ridge loses \textbf{0.0\,pp QA at $+10$\,dB} and holds 53.3\% QA / 70.0\% intent at $0$\,dB with zero noise fitting. \textbf{(b)}~Bare-speaker barge-in recall under a 145\,ms MacBook room IR: Apple hardware VPIO hits \textbf{100\% (140/140)} with 0\% echo FPR, while neural Path~B collapses to \textbf{0\%} across $-3\text{ to }+3$\,dB (and 100\% echo FPR with active text-LoRA).}
     \label{fig:snr}
 \end{figure*}
 
 \begin{table}[t]
 \centering
-\caption{Sim-to-real barge-in recall across near-end SNRs ($N{=}20$/pt), pure-echo FPR ($N{=}30$), and backchannel preservation at $+3$\,dB ($N{=}20$). Bold highlights the stark gap at bare-speaker SNRs ($-3\text{ to }+3$\,dB) and the LoRA interference failure.}
+\caption{\textbf{Top:} Clean-only $L{=}3$ Ridge vs.\ full \texttt{Whisper-turbo} ASR cascade under $1/f$ pink noise ($N{=}10{,}500$). \textbf{Bottom:} Bare-speaker 145\,ms room-IR barge-in recall (20 trials per SNR point + 30 pure-echo trials).}
 \label{tab:snr}
-\resizebox{\columnwidth}{!}{%
-\begin{tabular}{@{}lcccccc@{}}
-\toprule
-\textbf{Method} & \textbf{Echo} & \textbf{Backch.} & \multicolumn{4}{c}{\textbf{Barge-In Recall (\%) @ SNR (dB)}} \\
-\cmidrule(lr){4-7}
-& \textbf{FPR $\downarrow$} & \textbf{Pres. $\uparrow$} & \textbf{$-3$} & \textbf{$+3$} & \textbf{$+9$} & \textbf{$+15$} \\
-\midrule
-Path~B $L{=}4$ (Base, $0.0\times$) & 0.0\% & \textbf{100.0\%} & \textbf{0.0} & \textbf{0.0} & 20.0 & 20.0 \\
-Path~B $L{=}4$ (LoRA $1.0\times$) & \textbf{100.0\%} & 30.0\% & 0.0 & 0.0 & 0.0 & 0.0 \\
-SW-PBFDAF + Sem. & 0.0\% & 80.0\% & \textbf{100.0} & \textbf{100.0} & \textbf{100.0} & \textbf{100.0} \\
-HW-VPIO + Sem. & \textbf{0.0\%} & 80.0\% & \textbf{100.0} & \textbf{100.0} & \textbf{100.0} & \textbf{100.0} \\
-\bottomrule
-\end{tabular}}
-\end{table}
-
-Figure~\ref{fig:snr} and Table~\ref{tab:snr} expose two striking empirical phenomena:
-\begin{enumerate}[leftmargin=1.2em,itemsep=1.5pt,topsep=2pt]
-    \item \textbf{Acoustic Sim-to-Real Cliff:} Despite 100\% unseen-speaker stopping on its matched validation set, Path~B (Base) achieves \textbf{0\%} (0/20) barge-in recall at $-3$, $0$, and $+3$\,dB—the exact SNR band of a user speaking 50\,cm from a bare MacBook loudspeaker—and reaches only 15\%, 20\%, 30\%, and 20\% at $+6, +9, +12, +15$\,dB. Without explicit linear echo subtraction prior to Whisper encoding, the 145\,ms reverberant echo tail dominates Whisper's log-Mel frames, pushing the frozen LLM to emit \texttt{[WAIT]} conservatively. By contrast, both calibrated SW-PBFDAF ($+17.2$\,dB ERLE) and HW-VPIO paired with MPS Whisper + semantic gating maintain \textbf{100.0\%} (140/140) barge-in recall across all 7 SNRs with \textbf{0.0\%} (0/30) pure-echo FPR.
-    \item \textbf{Mid-Layer LoRA Subspace Interference:} Activating our text-trained duplex LoRA ($1.0\times$) during $L{=}4$ audio injection collapses the neural AEC boundary completely: pure-echo FPR jumps from \textbf{0.0\% to 100.0\%} (30/30), backchannel preservation drops from 100\% to 30\%, and barge-in recall drops to 0\% across all SNRs (the model emits garbled text/tool tokens instead of \texttt{[WAIT]}/\texttt{[STOP]}). Because LoRA modifies attention and MLP projections at layers $L \ge 4$ solely on text distributions, it rotates the exact hidden-state manifold that the $L{=}4$ audio projector targets.
-\end{enumerate}
-
-Interestingly, Path~B (Base) retains 100\% (20/20) backchannel preservation at $+3$\,dB (precisely because it defaults toward non-interruption), whereas the ASR-based semantic gate preserves 80.0\% (16/20)—the remaining 4 failures are short phonetic backchannels (\emph{``mhm''}, \emph{``uh-huh''}) mis-transcribed by \texttt{whisper-small.en} under residual noise as non-backchannel tokens.
-
-\subsection{Modular System Ablations: BM25, Hallucination, LoRA Attenuation, and KV Caching}
-We next evaluate the four core engineering mechanisms of our modular agent in an automated benchmark (\texttt{eval\_system\_bench.py}); key results are summarized in Table~\ref{tab:sys} and Figure~\ref{fig:system}(b--c).
-
-\begin{figure*}[t]
-    \centering
-    \includegraphics[width=\textwidth]{figures/fig3_layer_and_system.pdf}
-    \caption{\textbf{Empirical System \& Representation Findings.} \textbf{(a)}~Ridge audio-to-LLM injection peaks at early-mid layers $L{=}4\text{--}6$ ($K{=}8$) while $L{=}0$ and $L{=}28$ collapse. \textbf{(b)}~Attenuating the duplex tool-calling LoRA to $0.45\times$ maximizes dialogue diversity ($\text{Distinct-2}{=}0.846$, $\text{Distinct-3}{=}0.916$) while preserving concise voice replies (12.6 words vs.\ 19.8 for base). \textbf{(c)}~Persistent MLX KV prefix caching cuts follow-up turn latency by $1.74\times$ ($815 \to 470$\,ms) via 98.0\% token prefix reuse.}
-    \label{fig:system}
-\end{figure*}
-
-\begin{table}[t]
-\centering
-\caption{Controlled modular system ablations on Apple Silicon (4-bit MLX \texttt{Qwen3-4B}).}
-\label{tab:sys}
-\resizebox{\columnwidth}{!}{%
-\begin{tabular}{@{}lcc@{}}
-\toprule
-\textbf{Benchmark / Condition} & \textbf{Primary Metric} & \textbf{Latency / Note} \\
-\midrule
-\multicolumn{3}{@{}l}{\textit{BM25 Constant-Prompt Tool Discovery ($N{=}20$ queries)}} \\
-16-tool registry & R@1 = 100\%, R@5 = 100\% & 0.139\,ms / query \\
-64-tool registry (+48 distractors) & R@1 = 100\%, R@5 = 100\% & 0.349\,ms / query \\
-\midrule
-\multicolumn{3}{@{}l}{\textit{Optional-Parameter Hallucination ($N{=}20$ underspecified prompts)}} \\
-Legacy schema + LoRA $1.0\times$ & 5.0\% hall. (1/20) & 20/20 dispatched \\
-Clean optional ($1.0 / 0.45 / 0.0\times$) & \textbf{0.0\% hall. (0/20)} & 20/20 dispatched \\
-\midrule
-\multicolumn{3}{@{}l}{\textit{Dialogue Diversity vs.\ LoRA Scale ($N{=}12$ conversational turns)}} \\
-Base ($0.0\times$, scale 0.0) & D2 = 0.748, D3 = 0.806 & 19.8 words (verbose) \\
-\textbf{Attenuated ($0.45\times$, scale 6.3)} & \textbf{D2 = 0.846, D3 = 0.916} & \textbf{12.6 words, 0 misfires} \\
-Full LoRA ($1.0\times$, scale 14.0) & D2 = 0.679, D3 = 0.695 & 12.0 words (+1 misfire) \\
-\midrule
-\multicolumn{3}{@{}l}{\textit{Persistent MLX KV Prefix Cache ($N{=}16$ follow-up turns)}} \\
-Cold prefill (no cache) & $815.0 \pm 222.6$\,ms & 0 reused tokens \\
-\textbf{Warm KV (\texttt{trim\_prompt\_cache})} & \textbf{$469.6 \pm 273.9$\,ms} & \textbf{$1.74\times$, 844/861 tok} \\
-\bottomrule
-\end{tabular}}
-\end{table}
-
-\textbf{BM25 Scaling.} Expanding the catalog $4\times$ from 16 live tools to 64 tools (by adding 48 realistic calendar, email, finance, and DevOps distractors) preserves \textbf{100.0\%} (20/20) Recall@1/3/5 while increasing lookup time only from 0.139\,ms to 0.349\,ms—keeping the LLM system prompt strictly constant at 4 meta-commands.
-
-\textbf{Optional-Parameter Hallucination.} In live testing, including concrete defaults (e.g., \texttt{"equipment": "flatbed"}) inside tool examples or system-prompt few-shots caused small 4B models to silently hallucinate unrequested filters. Even with an explicit ``never guess optional parameters'' system rule, the legacy schema under $1.0\times$ LoRA still leaked a hallucinated \texttt{equipment="freight load"} parameter on 1/20 (5.0\%) prompts. Marking \texttt{equipment?} optional and stripping concrete defaults from examples eliminated leakage to \textbf{0/20 (0.0\%)} across all LoRA scales ($1.0\times, 0.45\times, 0.0\times$) while preserving 20/20 (100\%) valid tool dispatches.
-
-\textbf{LoRA Scale Attenuation Sweet Spot.} Full $1.0\times$ fine-tuning on synthetic tool-calling trajectories makes 4B models crisp on XML tags (5/5 in Table~\ref{tab:loop}) but induces repetitive phrasing ($\text{Distinct-2}{=}0.679$, $\text{Distinct-3}{=}0.695$) and triggered 1 spurious \texttt{find\_loads} dispatch during pure small-talk (\emph{``I was just thinking about Austin to Denver''}). Conversely, $0.0\times$ base generates verbose replies (19.8 words/turn) and drops to 3/5 on structured duplex tool control. Scaling all 112 \texttt{LoRALinear} layers to \textbf{$0.45\times$} (\texttt{scale=6.3}) yields a Pareto-optimal operating point: peak diversity ($\text{Distinct-2}{=}0.846$, $\text{Distinct-3}{=}0.916$, $+31.8\%$ relative over $1.0\times$), concise spoken length (12.6 words), and zero spurious dispatches.
-
-\textbf{Persistent MLX KV Prefix Caching.} Across 4 multi-turn dialogues (16 follow-up turns), maintaining an offset-synchronized MLX KV cache cuts mean end-to-end turn generation latency from $815.0 \pm 222.6$\,ms to \textbf{$469.6 \pm 273.9$\,ms} (\textbf{$1.74\times$ speedup}), reusing an average of 843.9 prompt tokens and prefilling only 17.2 delta tokens (98.0\% prefix reuse). In verified live voice sessions with 2,285 cached context tokens, conversational turns reached 190--479\,ms total LLM+TTS time-to-first-audio (TTFA) and 58--81\,ms semantic barge-in cutoff.
-
-\subsection{Negative Result: Zero-Finetuning Middle-Layer Looping}
-Inspired by looped transformer reasoning~\cite{saunshi2025looping}, we tested whether repeating a contiguous middle slice of transformer blocks $k \in \{2, 3\}$ times at inference—without any additional fine-tuning—improves multi-step arithmetic/logic reasoning or duplex tool control on 4-bit MLX \texttt{Qwen3-4B} ($N{=}13$: 8 reasoning + 5 duplex agent tasks).
-
-\begin{table}[t]
-\centering
-\caption{Zero-finetuning middle-layer looping on 4-bit MLX \texttt{Qwen3-4B} ($N{=}13$: 8 reasoning + 5 duplex agent tasks). Repeating middle blocks trades throughput without reliably beating $k{=}1$ LoRA overall.}
-\label{tab:loop}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lccccc@{}}
 \toprule
-\textbf{Config (Eff.\ Layers)} & \textbf{Reas.} & \textbf{Agent} & \textbf{Total} & \textbf{Tok/s} & \textbf{TTFB} \\
+\multicolumn{6}{@{}l}{\textit{Part A: Ambient $1/f$ Pink-Noise Stress Test (QA \% / WF1 \%)}} \\
+\textbf{System} & \textbf{Clean} & \textbf{+20\,dB} & \textbf{+10\,dB} & \textbf{+5\,dB} & \textbf{0\,dB} \\
 \midrule
-Base $k{=}1$ (36L) & 4/8 & 3/5 & 7/13 & 77.6 & 119\,ms \\
-\textbf{LoRA $k{=}1$ (36L)} & \textbf{5/8} & \textbf{5/5} & \textbf{10/13} & \textbf{84.8} & \textbf{76\,ms} \\
-LoRA \texttt{mid4\_k2} [16:20] (40L) & 3/8 & 5/5 & 8/13 & 77.5 & 81\,ms \\
-LoRA \texttt{mid8\_k2} [12:20] (44L) & 5/8 & 5/5 & 10/13 & 69.1 & 88\,ms \\
-LoRA \texttt{mid8\_k2} [14:22] (44L) & 4/8 & 5/5 & 9/13 & 69.5 & 89\,ms \\
-LoRA \texttt{mid8\_k3} [12:20] (52L) & 4/8 & 4/5 & 8/13 & 61.4 & 100\,ms \\
-LoRA \texttt{mid8\_k3} [14:22] (52L) & 6/8 & 4/5 & 10/13 & 60.5 & 105\,ms \\
+Full \texttt{Whisper-turbo} ASR Cascade & 100 / 97.3 & 100 / 97.6 & 100 / 97.7 & 100 / 97.0 & 90.0 / 88.5 \\
+\textbf{$L{=}3$ Ridge 1280d (\texttt{l2}, 0 noise fit)} & 73.3 / 66.4 & \textbf{76.7} / 64.3 & \textbf{73.3} / 64.1 & 66.7 / 61.2 & \textbf{53.3} / 43.0 \\
+$L{=}3$ Ridge 5120d (\texttt{pd}, 0 noise fit) & 63.3 / 67.8 & 53.3 / 68.7 & 56.7 / 63.7 & 63.3 / 58.6 & 50.0 / 48.5 \\
+$L{=}3$ Ridge 5120d Intent (\%) & 70.0 & 60.0 & 60.0 & 70.0 & \textbf{70.0} \\
+\midrule
+\multicolumn{6}{@{}l}{\textit{Part B: Bare-Speaker 145\,ms Room IR Barge-In Recall (\%) \& Echo FPR}} \\
+\textbf{Duplex Front-End} & \textbf{$-3\text{ to }+3$\,dB} & \textbf{$+6$\,dB} & \textbf{$+9$\,dB} & \textbf{$+12 / +15$\,dB} & \textbf{Echo FPR} \\
+\midrule
+\textbf{Apple VPIO HW-AEC (\texttt{ch=9 $\to$ ch0})} & \textbf{100 (60/60)} & \textbf{100} & \textbf{100} & \textbf{100 / 100} & \textbf{0\% (0/30)} \\
+Neural Path~B $L{=}4$ (Base, 0 LoRA) & 0 (0/60) & 15 & 20 & 30 / 20 & 0\% (0/30) \\
+Neural Path~B $L{=}4$ (+Text LoRA $1.0\times$) & 0 (0/60) & 0 & 0 & 0 / 0 & \textbf{100\% (30/30)} \\
 \bottomrule
-\end{tabular}}
+\end{tabular}%
+}
 \end{table}
 
-Table~\ref{tab:loop} documents a clear negative result for zero-finetuning deployment: while LoRA $k{=}1$ lifts total accuracy from 7/13 to 10/13 (and agent control from 3/5 to 5/5), looping layers $[12{:}20]$ twice merely matches 10/13 while reducing decode speed by 18.5\% ($84.8 \to 69.1$\,tok/s). Looping $[14{:}22]$ three times recovers one extra reasoning item (6/8) but breaks strict XML tool formatting (4/5) and drops throughput to 60.5\,tok/s. Effective latent looping appears to require loop-aware training rather than post-hoc layer replay on quantized instruction models.
-
-\section{Hardware Portability \& Cloud Telephony Economics}
-
-Our architecture maps cleanly from consumer Apple Silicon to Linux/CUDA cloud production with zero changes to the orchestration, BM25 tooling, or semantic gating layers:
+Table~\ref{tab:snr} and Figure~\ref{fig:snr} show a clean split between ambient noise and loudspeaker echo:
 \begin{itemize}
-    \item \textbf{AEC Boundary Rule:} Just as software PBFDAF drifted under local PortAudio jitter, server-side software AEC fails over WebRTC due to network jitter. Cloud deployments should rely on client-side WebRTC AEC (\texttt{echoCancellation: true}) for browser/mobile apps, or caller-handset hardware AEC over carrier WebSockets for PSTN phone calls.
-    \item \textbf{Single-L4 Consolidation:} One NVIDIA L4 (24\,GB VRAM; $\approx$\$0.805/hr US, $\approx$\$0.98/hr AWS Mumbai) simultaneously hosts \texttt{faster-whisper} or \texttt{Parakeet-TDT} ($\approx$1.0\,GB), FP8/AWQ \texttt{Qwen3-4B} with fused $0.45\times$ LoRA via SGLang RadixAttention~\cite{zheng2024sglang} or vLLM~\cite{kwon2023vllm} ($\approx$5.0\,GB weights + 14\,GB paged KV cache), and CUDA \texttt{Kokoro-82M} ($\approx$0.3\,GB), serving 15--25 concurrent full-duplex calls ($\approx$220--320\,ms mouth-to-ear latency).
-    \item \textbf{Landed Cost per Minute:} At a realistic 35\% average GPU utilization ($\approx$7 avg concurrent calls/L4, \$0.0019/min compute) plus 10--15\% carrier pulse rounding: US SIP (Telnyx/Twilio + self-hosted LiveKit) lands at \textbf{\$0.008--\$0.015/min} (Twilio Media Streams: \$0.018--\$0.024/min). In India ($+91$), Plivo India bills domestic voice at INR~0.38/min ($\approx$\$0.0044/min) with free bidirectional Audio Streams WebSockets (\texttt{clearAudio} barge-in), yielding a landed cost of \textbf{$\approx$\$0.0076/min} (INR~0.65/min), or \textbf{$\approx$\$0.0090/min} (INR~0.77/min) with carrier noise cancellation—more than $15\times$ below typical managed voice-AI platforms (\$0.14--\$0.32/min). Below 20,000\,min/month, scale-to-zero serverless GPUs avoid idle L4 overhead.
+    \item \textbf{Ambient noise comes mostly for free:} Because \texttt{whisper-large-v3-turbo} was pretrained on millions of hours (up to 5M hours) of noisy speech, our clean-only $L{=}3$ Ridge adapter loses \textbf{0.0\,pp QA at $+10$\,dB} and still scores 53.3\% QA and 70.0\% intent at $0$\,dB.
+    \item \textbf{Loudspeaker echo needs hardware AEC:} Neural Path~B collapses to 0\% (0/60) across $-3\text{ to }+3$\,dB under a real room IR and breaks completely with LoRA active. Apple VPIO cancels the echo in kernel DSP before Whisper ever runs, achieving \textbf{100\% (140/140)} recall with 0\% echo FPR while keeping the LLM frozen.
 \end{itemize}
 
-\section{Limitations and Future Work}
+\subsection{Live Zero-ASR Agent: What Works vs.\ What Fails}
 
-Several limitations bound our conclusions. First, our Path~B projector ($6.9\text{M}$ parameters) was trained on modest local data rather than web-scale multi-room audio; training with massive reverberant room-IR augmentation and joint audio-text LoRA (or dedicated audio-LoRA adapters~\cite{hu2022lora}) would likely narrow—though not eliminate—the low-SNR cliff without hardware reference subtraction. Second, our semantic gate preserves 80\% of backchannels at $+3$\,dB because \texttt{whisper-small.en} occasionally mis-transcribes quiet non-lexical vocalizations; adding a lightweight acoustic prosody classifier or multilingual \texttt{whisper-large-v3-turbo} (particularly for accented/Hinglish 8\,kHz telephony) is a promising hybrid direction. Third, our live acoustic measurements were conducted on a single Apple Silicon laptop; cross-device room-acoustics benchmarks remain future work.
+We tested \texttt{live\_ridge\_duplex.py} (5120-d \texttt{l2\_norm}, $\mathrm{fpt}{=}12.0$, $N{=}10{,}500$ checkpoint, \texttt{Whisper-turbo} decoder deleted) on both a 7-prompt automated self-test and real hands-free human speech over bare MacBook speakers (Table~\ref{tab:live}).
 
-\section{Conclusion}
+\begin{table}[t]
+\centering
+\caption{Live zero-ASR \texttt{live\_ridge\_duplex.py} verification (3.45\,GB unified RAM, \texttt{Whisper-turbo} encoder only + $L{=}3$ Ridge + native \texttt{<tool\_call>} async workers).}
+\label{tab:live}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lllc@{}}
+\toprule
+\textbf{Scenario} & \textbf{Path / Tool} & \textbf{Result} & \textbf{Measured Latency} \\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Automated Self-Test (\texttt{-{}-self\_test}, 7/7 Pass, 0 Refusal Tokens)}} \\
+Capital of France / Japan & Direct $L{=}3$ QA & 2/2 exact & 173--343\,ms text \\
+Weather / Timer / Loads & \texttt{check\_weather}, \texttt{set\_timer}, \texttt{find\_loads} & 3/3 tok-\#1 JSON & Async dispatched \\
+Clock / Mac status & \texttt{get\_time}, \texttt{system\_status} & 2/2 tok-\#1 JSON & $<$160\,ms (no ack) \\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Real Human Bare-MacBook Full-Duplex (Room $-61.9$\,dBFS, Echo $-63.7$\,dBFS)}} \\
+Arithmetic / Capitals (5$\times$) & Direct $L{=}3$ QA & 5/5 correct & 365--447\,ms text \\
+\emph{``Can you understand Tamil?''} & Direct $L{=}3$ QA (0 Tamil fit) & \emph{``Yes, I can...''} & 431\,ms text \\
+Live weather (NY, Mumbai) & \texttt{check\_weather} + barge-in & $7^\circ$C / $28^\circ$C live & 0.87--1.29\,s voice TTFA \\
+Live time (NY, Tokyo) & \texttt{get\_time} & Exact local clock & 0.01\,s tool / 414\,ms read \\
+Bare-speaker barge-in (3$\times$) & VPIO VAD ($-19.9\text{ to }-16.9$\,dBFS) & Instant cutoff & $<$20\,ms mute \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
 
-We presented an empirical comparison of end-to-end mid-layer audio projection (Path~B) versus a hardware-AEC modular full-duplex voice agent running locally in 3.28\,GB RAM. Our benchmarks demonstrate that strong in-distribution validation (100\% unseen-speaker stopping) masks a severe sim-to-real cliff (0\% recall at $\le +3$\,dB room-IR SNR) and catastrophic text-LoRA interference (100\% pure-echo FPR) when neural AEC operates without hardware echo subtraction. Conversely, combining Apple's \texttt{VoiceProcessingIO} (\texttt{ch=9} direct tap, $-68.3$\,dBFS floor), unified MPS Whisper, semantic gating, constant-prompt BM25 async tooling, $0.45\times$ LoRA attenuation, and persistent MLX KV prefix caching delivers 100\% barge-in recall across $-3\text{ to }+15$\,dB with 0\% echo FPR and $1.74\times$ faster multi-turn inference—providing a practical, reproducible blueprint for both local and sub-cent-per-minute cloud full-duplex voice agents.
+\textbf{What works today:} Encoder inference takes 175--466\,ms on Apple MPS, Ridge projection takes \textbf{0.4--7.8\,ms}, short direct QA responds in 308--447\,ms (text), and full hands-free voice turns including Kokoro-82M synthesis reach first audio in 0.87--1.29\,s (414\,ms for background tool readouts). Despite English-only fitting, the agent even understood \emph{``Can you understand Tamil?''} by inheriting multilingual alignment from Whisper's encoder.
+
+\textbf{What still fails (three real-world limits):}
+\begin{enumerate}[leftmargin=1.3em,itemsep=1.5pt,topsep=2pt]
+    \item \emph{Multi-turn DeltaNet drift:} Stacking raw audio spans across 3+ turns shifts the user span past token 150 in \texttt{Qwen3.5-4B} and corrupts DeltaNet memory (e.g., answering \emph{``two plus three''} as \emph{``23''}). Using a clean single-turn frame for each audio injection fixes this completely.
+    \item \emph{Short single-word smearing:} Uniform pooling by fixed $\mathrm{fpt}{=}12.0$ smears isolated one-word fragments (e.g., \emph{``Mumbai''} at $K{=}4$), whereas normal sentences ($K{=}10\text{--}16$) route reliably.
+    \item \emph{Semantic-neighborhood blur:} A linear map preserves topic meaning well for QA and tools, but sometimes swaps close words during verbatim copy (e.g., \emph{regiment} $\to$ \emph{group}) and still trails a full ASR cascade by $\sim$17--26\,pp on clean exact-word fidelity.
+\end{enumerate}
+
+\section{Limitations, Roadmap, and Conclusion}
+
+\textbf{Limitations \& Next Steps.}
+Our benchmarks are compact ($N{=}30$ QA, $N{=}10$ intent, $N{=}30$ verbatim copy) and mostly English. Three simple upgrades directly target the remaining live gaps: (1)~boundary-aware energy or CTC pooling to fix short-word smearing; (2)~a 3-epoch residual/Conv1d adapter on top of the frozen $L{=}3$ Ridge backbone (Section~\ref{sec:mlp}) with light noise and accent augmentation; and (3)~moving Whisper's encoder onto MLX to cut encoder latency and shrink RAM below 2.8\,GB.
+
+\textbf{Conclusion.}
+Aligning speech to a frozen 4-bit LLM does not require gradient training at layer~0. Moving a single 2.42\,s closed-form Ridge matrix just 3 to 8 layers deeper unlocks \textbf{76.7\% spoken QA}, \textbf{80.0\% zero-TTS unseen-speaker Word F1}, and \textbf{100\% spoken intent} across four models and two architectures. Paired with macOS kernel \texttt{VoiceProcessingIO} hardware AEC and native asynchronous \texttt{<tool\_call>} execution, this simple linear bridge already powers a responsive 3.45\,GB local hands-free voice agent with no ASR decoder in memory.
 
 {\small
-\setlength{\bibsep}{2.5pt plus 0.5pt}
-\bibliographystyle{plainnat}
+\bibliographystyle{unsrtnat}
 \bibliography{references}
 }
 
